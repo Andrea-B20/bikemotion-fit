@@ -128,6 +128,15 @@ export function evaluateFraming(buffer, ctx) {
 
   // 10. luce
   if (ctx.luma != null) add('light', 'Luce', ctx.luma >= 55 && ctx.luma <= 225, ctx.luma < 55 ? 'Troppo buio: accendi più luci o avvicinale.' : 'Immagine sovraesposta: evita il controluce.');
+  // mosso: con poca luce il telefono allunga l'esposizione e il piede (≈ 1,6 m/s a 90 rpm) viene strisciato.
+  // Con gli adesivi si misura direttamente: un adesivo mosso è allungato rispetto alla sua larghezza.
+  const smear = ctx.markers?.blur;
+  if (smear != null || (ctx.luma != null && ctx.luma >= 55)) {
+    const blurry = smear != null ? smear > 1.5 : ctx.luma < 85;
+    add('sharp', 'Nitidezza', !blurry, smear != null
+      ? 'L\'adesivo della pedivella è mosso: aggiungi luce per immagini più nitide.'
+      : 'Poca luce: il piede potrebbe venire mosso. Se puoi, aggiungi luce.', { required: false });
+  }
 
   // 11. adesivi
   if (ctx.markers) {

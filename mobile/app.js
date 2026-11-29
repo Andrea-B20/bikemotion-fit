@@ -9,10 +9,10 @@ import { combineReport } from '../js/report.js';
 import { MODE_INFO } from '../js/reliability.js';
 import { SCENES as TUT_SCENES } from '../js/tutorial.js';
 import { drawRawPose, drawSagittal, drawFrontal, lineChart, pathChart, COLORS } from '../js/draw.js';
+import { listSessions, saveSession, deleteSession, compareSessions, buildPdf, storableReport } from './sessions.js';
 
 const $ = (id) => document.getElementById(id);
 const ORDER = ['side_right', 'side_left', 'front'];
-const STORE = 'bikemotion_mobile_sessions_v1';
 
 const S = {
   marker: 'none', markerTarget: null, markerHits: [], markersSeen: 0,
@@ -278,6 +278,7 @@ function loop() {
       const plan = markerPlan(sh.view, sh.side);
       const r = refineWithMarkers(img, k, lm, plan, S.markerTarget);
       S.markersSeen = r.hits;
+      S.markerBlur = r.blur.spindleRel ?? r.blur.ankleRel ?? null;
       S.markerHits = plan.map((m) => (m.idx != null ? (r.lm[m.idx].marker ? r.lm[m.idx] : null) : r.extra?.[m.key])).filter(Boolean);
     }
   }
@@ -321,7 +322,7 @@ function guide(now) {
   const plan = S.markerTarget ? markerPlan(SHOTS[k].view, SHOTS[k].side) : null;
   const g = evaluateFraming(S.buffer, {
     shot: k, width: v.videoWidth, height: v.videoHeight, level: S.level, luma: S.luma,
-    markers: plan ? { seen: S.markersSeen, expected: plan.length } : null,
+    markers: plan ? { seen: S.markersSeen, expected: plan.length, blur: S.markerBlur } : null,
   });
   S.guidance = g;
   // prima i controlli da sistemare, poi quelli ok riassunti in un solo chip
@@ -397,12 +398,13 @@ function startRecording() {
   const key = shotKey(); // la clip appartiene alla ripresa in corso anche se l'utente cambia schermata
   const mime = pickMime();
   const rec = new MediaRecorder(S.stream, mime ? { mimeType: mime, videoBitsPerSecond: 10e6 } : undefined);
+  const trackFps = S.stream.getVideoTracks()[0]?.getSettings?.().frameRate || 30;
   const chunks = [];
   rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
   rec.onstop = () => {
     const blob = new Blob(chunks, { type: rec.mimeType || mime || 'video/mp4' });
     const quality = S.recSamples ? 1 - S.recIssues / S.recSamples : 1;
-    S.clips[key] = { blob, quality, settingsAt: settings() };
+    S.clips[key] = { blob, quality, settingsAt: settings(), fps: trackFps };
     S.recorder = null;
     $('rec-btn').classList.remove('recording');
     $('rec-prog').style.strokeDashoffset = '226.2';
@@ -497,7 +499,9 @@ async function runAnalysis(keys) {
     await loadBlob(v, S.clips[k].blob);
     const t0 = performance.now();
     const frames = await processVideo(v, pose, {
-      fps: 30, start: 0.3,
+      // 30 fps bastano: il picco del ginocchio è affinato con una parabola (a 60 fps l'errore non migliora
+      // e il tempo di analisi raddoppia); sotto i 30 fps si usa la frequenza reale per non duplicare fotogrammi
+      fps: Math.max(15, Math.min(30, Math.round(S.clips[k].fps || 30))), start: 0.3,
       markers: S.markerTarget ? { target: S.markerTarget, plan: markerPlan(sh.view, sh.side) } : null,
       onProgress: (p) => {
         $('pb-' + k).style.width = `${Math.round(p * 100)}%`;
@@ -509,7 +513,9 @@ async function runAnalysis(keys) {
     if (sh.view === 'side') {
       res = analyzeSagittal(frames, { side: sh.side, crankLengthMm: st.crank, seatTubeDeg: PROFILES[st.profile].seatTube, kneeTarget: KNEE_TARGET[st.intensity] });
     } else {
-      res = analyzeFrontal(frames, {});
+      // scala in mm dalla tibia delle riprese laterali già analizzate
+      const shanks = ['side_right', 'side_left'].map((s) => S.results[s]?.body?.shankMm).filter(Number.isFinite);
+      res = analyzeFrontal(frames, { shankMm: shanks.length ? shanks.reduce((a, b) => a + b, 0) / shanks.length : null });
     }
     res.frames = frames;
     S.results[k] = res;
@@ -538,7 +544,7 @@ function buildReport() {
   const rep = combineReport(views, st.profile, st.intensity);
   S.report = {
     date: Date.now(), profile: st.profile, intensity: st.intensity, crank: st.crank,
-    saddle: rep.saddle, knee: rep.knee, summary: rep.summary, actions: rep.actions,
+    saddle: rep.saddle, knee: rep.knee, summary: rep.summary, actions: rep.actions, consistency: rep.consistency,
     views: Object.fromEntries(Object.entries(views).map(([k, r]) => [k, {
       items: rep.evaluations[k].items.map(({ key, label, unit, value, sd, range, status, evidence, hint, err, certain }) => ({ key, label, unit, value, sd, range, status, evidence, hint, err, certain })),
       reliability: (({ key, label, level, summary, coverage, err }) => ({ key, label, level, summary, coverage, kneeErr: err.knee }))(rep.reliability[k]),
@@ -630,16 +636,57 @@ function renderView(rep, k) {
 }
 
 // ------------------------------------------------------------------ salvataggio, condivisione, esportazione
-function loadSessions() { try { return JSON.parse(localStorage.getItem(STORE) || '[]'); } catch { return []; } }
-function saveSessions(list) { try { localStorage.setItem(STORE, JSON.stringify(list)); return true; } catch { return false; } }
-const leanReport = (rep) => ({ ...rep, views: Object.fromEntries(Object.entries(rep.views).map(([k, v]) => [k, { items: v.items, warnings: v.warnings, reliability: v.reliability }])) });
-
-$('save-btn').addEventListener('click', () => {
+$('save-btn').addEventListener('click', async () => {
   if (!S.report) return;
-  const list = loadSessions();
-  list.unshift({ id: Date.now().toString(36), ...leanReport(S.report) });
-  toast(saveSessions(list.slice(0, 30)) ? 'Sessione salvata sul telefono.' : 'Spazio esaurito: impossibile salvare.');
+  if (S.report.id) { toast('Sessione già salvata.'); return; }
+  try {
+    const saved = await saveSession(S.report);
+    S.report.id = saved.id;
+    toast('Sessione salvata sul telefono, con immagini e grafici.');
+  } catch { toast('Spazio esaurito: impossibile salvare.'); }
   renderSessions();
+});
+
+// PDF: grafici ridisegnati fuori schermo su fondo scuro, poi report impaginato con jsPDF
+function chartImage(view, vw, rep) {
+  const r = vw.result;
+  if (!r) return null;
+  const c = document.createElement('canvas');
+  c.style.cssText = 'position:fixed;left:-10000px;top:0;width:680px;height:290px';
+  document.body.appendChild(c);
+  try {
+    if (view === 'front') pathChart(c, [{ pts: r.legs.l.path, color: COLORS.left, label: 'sinistra' }, { pts: r.legs.r.path.map((p) => p && { x: -p.x, y: p.y }), color: COLORS.right, label: 'destra' }], r.unit);
+    else {
+      const crank = r.curves.kneeFlex.unit === 'crank';
+      lineChart(c, { x: r.curves.kneeFlex.x, xLabel: crank ? 'ore' : '% ciclo', xTicks: crank ? [0, 90, 180, 270, 360].map((v) => ({ v, t: ['12', '3', '6', '9', '12'][v / 90] })) : null, series: [{ y: r.curves.kneeFlex.mean, sd: r.curves.kneeFlex.sd, color: COLORS.leg, label: 'flessione del ginocchio' }], band: KNEE_TARGET[rep.intensity], yLabel: '°' });
+    }
+    const out = document.createElement('canvas');
+    out.width = c.width; out.height = c.height;
+    const o = out.getContext('2d');
+    o.fillStyle = '#151922'; o.fillRect(0, 0, out.width, out.height);
+    o.drawImage(c, 0, 0);
+    return out.toDataURL('image/jpeg', 0.9);
+  } finally { c.remove(); }
+}
+$('pdf-btn').addEventListener('click', async () => {
+  if (!S.report) return;
+  const btn = $('pdf-btn');
+  btn.disabled = true; btn.textContent = 'Creo il PDF…';
+  try {
+    const rep = S.report;
+    const charts = Object.fromEntries(Object.entries(rep.views).map(([k, v]) => [k, chartImage(k, v, rep)]));
+    const blob = await buildPdf(rep, { profileLabel: PROFILES[rep.profile]?.label || '', tag: TAG, charts });
+    const name = `bikemotion_${new Date(rep.date).toISOString().slice(0, 10)}.pdf`;
+    const file = new File([blob], name, { type: 'application/pdf' });
+    if (navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: 'BikeMotion Fit – report' }); } catch { /* annullato */ }
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    }
+  } catch (e) { toast('PDF non creato: ' + e.message); }
+  finally { btn.disabled = false; btn.textContent = 'PDF'; }
 });
 
 function reportText(rep) {
@@ -663,7 +710,7 @@ $('share-btn').addEventListener('click', async () => {
 $('json-btn').addEventListener('click', () => {
   if (!S.report) return;
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(leanReport(S.report), null, 2)], { type: 'application/json' }));
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(storableReport(S.report), null, 2)], { type: 'application/json' }));
   a.download = `bikemotion_${new Date(S.report.date).toISOString().slice(0, 10)}.json`;
   a.click();
 });
@@ -682,21 +729,76 @@ $('redo-btn').addEventListener('click', () => {
   $('redo-btn').hidden = true;
 });
 
-function renderSessions() {
-  const list = loadSessions();
+// ------------------------------------------------------------------ sessioni salvate e confronto
+let compareMode = false, comparePick = [];
+async function renderSessions() {
+  const list = await listSessions();
   const el = $('sessions');
+  $('compare-btn').hidden = list.length < 2;
+  $('compare-btn').textContent = compareMode ? 'Annulla confronto' : 'Confronta due sessioni';
+  $('compare-hint').hidden = !compareMode;
   if (!list.length) { el.innerHTML = '<p class="muted">Nessuna sessione salvata.</p>'; return; }
-  el.innerHTML = list.map((s) => `<div class="item" data-id="${s.id}"><div><b>${new Date(s.date).toLocaleDateString('it-IT')} · ${esc(PROFILES[s.profile]?.label || '')}</b><small>${s.saddle && Number.isFinite(s.saddle.suggested) ? `sella ${sg(s.saddle.suggested)} mm · ` : ''}${s.actions.filter((a) => a.level === 'action').length} azioni</small></div><span>›</span></div>`).join('');
-  el.onclick = (e) => {
+  el.innerHTML = list.map((s) => `<div class="item${comparePick.includes(s.id) ? ' picked' : ''}" data-id="${s.id}"><div><b>${new Date(s.date).toLocaleDateString('it-IT')} · ${esc(PROFILES[s.profile]?.label || '')}</b><small>${s.saddle && Number.isFinite(s.saddle.suggested) ? `sella ${sg(s.saddle.suggested)} mm · ` : ''}${s.actions.filter((a) => a.level === 'action').length} azioni</small></div>${compareMode ? `<span class="pick">${comparePick.includes(s.id) ? '✓' : ''}</span>` : `<button class="del" data-del="${s.id}" aria-label="Elimina sessione">✕</button>`}</div>`).join('');
+  el.onclick = async (e) => {
+    const del = e.target.closest('[data-del]');
+    if (del) {
+      e.stopPropagation();
+      if (!confirm('Eliminare questa sessione dal telefono? Non si può annullare.')) return;
+      await deleteSession(del.dataset.del); renderSessions(); return;
+    }
     const it = e.target.closest('.item'); if (!it) return;
     const s = list.find((x) => x.id === it.dataset.id);
     if (!s) return;
+    if (compareMode) {
+      comparePick = comparePick.includes(s.id) ? comparePick.filter((x) => x !== s.id) : [...comparePick, s.id].slice(-2);
+      if (comparePick.length === 2) {
+        const [a, b] = comparePick.map((id) => list.find((x) => x.id === id)).sort((x, y) => x.date - y.date);
+        compareMode = false; comparePick = [];
+        renderSessions();
+        renderCompare(a, b);
+        go('s-compare');
+        return;
+      }
+      renderSessions();
+      return;
+    }
     S.report = s;
     renderReport(s);
     go('s-results');
   };
 }
+$('compare-btn').addEventListener('click', () => { compareMode = !compareMode; comparePick = []; renderSessions(); });
 renderSessions();
+
+function renderCompare(a, b) {
+  const c = compareSessions(a, b);
+  const d = (t) => new Date(t).toLocaleDateString('it-IT');
+  const fmtv = (v, u) => (u === '°' ? `${f(v, 1)}°` : `${f(v, 0)} ${u}`);
+  const sd = (v, u) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${f(Math.abs(v), u === 'mm' || u === '%' ? 0 : 1)}`;
+  $('cmp-head').innerHTML = `<div><small class="muted">Prima</small><b>${d(a.date)}</b></div><div><small class="muted">Dopo</small><b>${d(b.date)}</b></div>`;
+  $('cmp-saddle').innerHTML = c.saddle
+    ? `<small class="muted">Sella consigliata</small><div class="big">${sg(c.saddle.a)} → ${sg(c.saddle.b)} mm</div><div class="muted">${Math.abs(c.saddle.b) < Math.abs(c.saddle.a) ? 'più vicina al centro del range' : Math.abs(c.saddle.b) > Math.abs(c.saddle.a) ? 'più lontana dal centro del range' : 'invariata'}</div>`
+    : '<small class="muted">Sella</small><div>Confronto non disponibile (servono le riprese laterali in entrambe le sessioni).</div>';
+  $('cmp-rows').innerHTML = c.rows.length ? c.rows.map((r) => `<div class="metric">
+      <span class="name">${esc(r.label)}</span><span class="val">${fmtv(r.a, r.unit)} → ${fmtv(r.b, r.unit)}</span>
+      <span class="sub">variazione ${sd(r.delta, r.unit)} ${r.unit}${r.thr != null ? ` · soglia ±${f(r.thr, 0)} ${r.unit}` : ''}${r.range ? ` · obiettivo ${r.range[0]}–${r.range[1]}` : ''}</span>
+      <span class="badge ${r.real == null ? 'na' : r.real ? 'info' : 'uncertain'}">${r.real == null ? 'n.d.' : r.real ? 'cambiato' : 'entro l\'errore'}</span>
+    </div>`).join('') : '<p class="muted">Nessuna metrica in comune tra le due sessioni.</p>';
+  // curve del ginocchio sovrapposte (lato destro, o sinistro se manca)
+  const view = ['side_right', 'side_left'].find((k) => a.views?.[k]?.result?.curves && b.views?.[k]?.result?.curves);
+  const box = $('cmp-chart').parentElement;
+  box.hidden = !view;
+  if (view) {
+    $('cmp-chart-title').textContent = `Flessione del ginocchio, ${TAG[view].toLowerCase()}`;
+    requestAnimationFrame(() => {
+      const ca = a.views[view].result.curves.kneeFlex, cb = b.views[view].result.curves.kneeFlex;
+      const crank = cb.unit === 'crank';
+      lineChart($('cmp-chart'), { x: cb.x, xLabel: crank ? 'ore' : '% ciclo', xTicks: crank ? [0, 90, 180, 270, 360].map((v) => ({ v, t: ['12', '3', '6', '9', '12'][v / 90] })) : null, series: [{ y: ca.mean, color: '#8b93a3', label: `prima ${d(a.date)}` }, { y: cb.mean, color: COLORS.leg, label: `dopo ${d(b.date)}` }], band: KNEE_TARGET[b.intensity], yLabel: '°' });
+    });
+  }
+  const sameMode = Object.keys(b.views).every((k) => !a.views[k] || a.views[k].reliability?.key === b.views[k].reliability?.key);
+  $('cmp-note').textContent = `Una variazione conta come reale solo se supera l'incertezza combinata delle due misure.${sameMode ? '' : ' Attenzione: le due sessioni usano modalità diverse (con e senza adesivi), il confronto è meno preciso.'} Per confronti affidabili rifai le riprese nelle stesse condizioni: stessa bici sui rulli, stessa posizione del telefono, stessa cadenza.`;
+}
 
 // ------------------------------------------------------------------ livella
 let levelOn = false;

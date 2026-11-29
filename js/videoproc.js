@@ -1,5 +1,5 @@
 // Elaborazione offline di un video: posa per ogni fotogramma (+ adesivi opzionali).
-import { refineWithMarkers } from './markers.js';
+import { refineWithMarkers, createMarkerTracker } from './markers.js';
 
 export function seekVideo(v, t) {
   return new Promise((resolve) => {
@@ -43,6 +43,7 @@ export async function processVideo(v, pose, opts = {}) {
     sctx = small.getContext('2d', { willReadFrequently: true });
   }
   const frames = [];
+  const tracker = createMarkerTracker();
   for (let i = 0; i <= total; i++) {
     if (opts.shouldAbort?.()) break;
     const t = start + i / fps;
@@ -53,9 +54,9 @@ export async function processVideo(v, pose, opts = {}) {
     if (lm && sctx) {
       sctx.drawImage(v, 0, 0, small.width, small.height);
       const img = sctx.getImageData(0, 0, small.width, small.height);
-      const r = refineWithMarkers(img, k, lm, opts.markers.plan, opts.markers.target);
+      const r = refineWithMarkers(img, k, lm, opts.markers.plan, opts.markers.target, tracker);
       lm = r.lm; extra = r.extra;
-      mk = { hits: r.hits, expected: opts.markers.plan.length };
+      mk = { hits: r.hits, expected: opts.markers.plan.length, blur: r.blur };
     }
     frames.push({ t, lm, extra, mk });
     if (i % 4 === 0) opts.onProgress?.(i / total, i, total, lm);

@@ -82,7 +82,10 @@ export function drawSagittal(ctx, res, i, status = {}) {
   if (res.bb) {
     ctx.setLineDash([w * 3, w * 3]);
     ctx.strokeStyle = 'rgba(138,164,255,0.55)'; ctx.lineWidth = w * 0.7;
-    ctx.beginPath(); ctx.arc(res.bb.x, res.bb.y, res.circle.r, 0, Math.PI * 2); ctx.stroke();
+    // con lo sbieco corretto il cerchio nel piano della bici appare come un'ellisse nell'immagine
+    const yq = res.yaw?.correct ? res.yaw.q : 1;
+    const rx = res.circle.r * (res.yaw?.axis === 'x' ? yq : 1), ry = res.circle.r * (res.yaw?.axis === 'y' ? yq : 1);
+    ctx.beginPath(); ctx.ellipse(res.bb.x, res.bb.y, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
     ctx.setLineDash([]);
     const sp = res.circleSource === 'spindle' ? p.spindle : p.ankle;
     line(ctx, res.bb, sp, COLORS.crank, w * 1.2);

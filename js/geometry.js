@@ -97,6 +97,71 @@ function solve3(A, b) {
   return [M[0][3] / M[0][0], M[1][3] / M[1][1], M[2][3] / M[2][2]];
 }
 
+/**
+ * Ellisse ad assi allineati con l'immagine (a x² + c y² + d x + e y = 1), con rimozione outlier.
+ * Il cerchio della pedivella ripreso di sbieco diventa un'ellisse: rx/ry = cos(angolo di sbieco).
+ */
+export function fitEllipseAxis(points) {
+  let pts = points.filter(Boolean);
+  if (pts.length < 12) return null;
+  let res = null;
+  for (let pass = 0; pass < 2; pass++) {
+    // centratura per stabilità numerica
+    const mx = pts.reduce((s, p) => s + p.x, 0) / pts.length, my = pts.reduce((s, p) => s + p.y, 0) / pts.length;
+    const sc = Math.max(1, Math.sqrt(pts.reduce((s, p) => s + (p.x - mx) ** 2 + (p.y - my) ** 2, 0) / pts.length));
+    const A = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]], b = [0, 0, 0, 0];
+    for (const p of pts) {
+      const x = (p.x - mx) / sc, y = (p.y - my) / sc;
+      const row = [x * x, y * y, x, y];
+      for (let i = 0; i < 4; i++) { b[i] += row[i]; for (let j = 0; j < 4; j++) A[i][j] += row[i] * row[j]; }
+    }
+    const sol = solveN(A, b);
+    if (!sol) return null;
+    const [a, c, d, e] = sol;
+    if (!(a > 0 && c > 0)) return null;
+    const cx = -d / (2 * a), cy = -e / (2 * c);
+    const G = 1 + a * cx * cx + c * cy * cy;
+    if (!(G > 0)) return null;
+    res = { cx: mx + cx * sc, cy: my + cy * sc, rx: Math.sqrt(G / a) * sc, ry: Math.sqrt(G / c) * sc };
+    const resid = pts.map((p) => Math.abs(Math.hypot((p.x - res.cx) / res.rx, (p.y - res.cy) / res.ry) - 1));
+    const rms = Math.sqrt(resid.reduce((s, v) => s + v * v, 0) / resid.length);
+    res.relResidual = rms;
+    if (pass === 0) {
+      const kept = pts.filter((_, i) => resid[i] <= 2.5 * rms + 1e-9);
+      if (kept.length < 12 || kept.length === pts.length) break;
+      pts = kept;
+    }
+  }
+  const sectors = new Set(pts.map((p) => Math.floor(((Math.atan2(p.y - res.cy, p.x - res.cx) * RAD + 360) % 360) / 30)));
+  res.coverage = sectors.size / 12;
+  res.ratio = res.rx / res.ry;
+  return res;
+}
+
+function solveN(A, b) {
+  const n = b.length, M = A.map((row, i) => [...row, b[i]]);
+  for (let c = 0; c < n; c++) {
+    let p = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    if (Math.abs(M[p][c]) < 1e-12) return null;
+    [M[c], M[p]] = [M[p], M[c]];
+    for (let r = 0; r < n; r++) {
+      if (r === c) continue;
+      const f = M[r][c] / M[c][c];
+      for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k];
+    }
+  }
+  return M.map((row, i) => row[n] / row[i]);
+}
+
+/** Vertice della parabola per tre campioni equidistanti (y0, y1, y2): offset in [-0.5, 0.5] e valore. */
+export function parabolicPeak(y0, y1, y2) {
+  const den = y0 - 2 * y1 + y2;
+  if (!Number.isFinite(den) || Math.abs(den) < 1e-12) return { offset: 0, value: y1 };
+  const off = Math.max(-0.5, Math.min(0.5, (0.5 * (y0 - y2)) / den));
+  return { offset: off, value: y1 - 0.25 * (y0 - y2) * off };
+}
+
 /** Interpola linearmente i buchi (null) fino a maxGap campioni. Lavora su array di numeri. */
 export function fillGaps(arr, maxGap = 6) {
   const out = arr.slice();

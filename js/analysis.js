@@ -2,7 +2,7 @@
 // Nessuna dipendenza dal DOM.
 import {
   LM, sideIndices, angleAt, elevation, fitCircle, fillGaps, savgol, dist, sub, add, mul, dot, norm,
-  stats, median, mean, findPeaks, RAD, wrap360, percentile,
+  stats, median, mean, findPeaks, RAD, wrap360, percentile, fitEllipseAxis,
 } from './geometry.js';
 
 /** Quota della testa del 1° metatarso (≈ perno pedale) lungo il segmento tallone→punta. */
@@ -159,13 +159,25 @@ export function analyzeSagittal(frames, opts = {}) {
   const sideInfo = detectSide(frames);
   const side = sideOpt === 'auto' ? sideInfo.side : sideOpt;
   const idx = sideIndices(side);
-  const P = extractPoints(frames, idx, fps);
+  let P = extractPoints(frames, idx, fps);
   for (const p of P) p.spindle = p.heel && p.foot ? add(p.heel, mul(sub(p.foot, p.heel), SPINDLE_RATIO)) : null;
   // adesivo sulla testa del 5° metatarso (vicino al perno del pedale): se presente sostituisce la stima dal piede
   const markerSpindle = frames.filter((f) => f.extra?.spindle).length > 0.5 * frames.length;
   if (markerSpindle) {
     const sp = smoothPoints(frames.map((f) => f.extra?.spindle ?? null), fps);
     sp.forEach((q, i) => { if (q) P[i].spindle = q; });
+  }
+
+  // sbieco: il cerchio della pedivella appare come un'ellisse. Con l'adesivo sulla pedivella il punto è
+  // rigido sul cerchio e il rapporto tra gli assi misura l'angolo; senza, la caviglia che ruota deforma
+  // la traiettoria del piede di qualche % e si segnalano solo gli sbiechi grandi.
+  const Praw = P;
+  const yaw = estimateYaw(P.map((p) => p.spindle), markerSpindle);
+  if (yaw.correct) P = P.map((p) => stretchPoints(p, yaw));
+  if (yaw.deg != null && yaw.deg > (markerSpindle ? 10 : 20)) {
+    warnings.push({ level: 'warn', text: `La telecamera era di sbieco di circa ${yaw.deg.toFixed(0)}° rispetto alla bici${yaw.correct ? ' (valori corretti, ma con meno precisione)' : ''}. Rifai la ripresa con il telefono parallelo alla bici.` });
+  } else if (yaw.correct && yaw.deg >= 3) {
+    warnings.push({ level: 'info', text: `Ripresa leggermente di sbieco (${yaw.deg.toFixed(0)}°): angoli corretti in automatico.` });
   }
 
   // direzione di marcia: le spalle stanno davanti alle anche
@@ -246,8 +258,11 @@ export function analyzeSagittal(frames, opts = {}) {
     const t0 = at(S.t, bounds[c].fi), t1 = at(S.t, bounds[c + 1].fi);
     const cyc = { start: s, end: e, t0, t1, dur: t1 - t0 };
     cyc.cadence = 60 / cyc.dur;
-    const ext = argExt(S.kneeFlex, s, e, 'min');
-    const kmax = argExt(S.kneeFlex, s, e, 'max');
+    // picco con parabola ai minimi quadrati sui fotogrammi vicini (±35° di pedivella): riduce l'effetto
+    // del rumore (il minimo grezzo di una serie rumorosa è sempre troppo basso) e del campionamento
+    const hw = Math.max(2, Math.round(((e - s) * 35) / 360));
+    const ext = refinePeak(S.kneeFlex, argExt(S.kneeFlex, s, e, 'min'), hw);
+    const kmax = refinePeak(S.kneeFlex, argExt(S.kneeFlex, s, e, 'max'), hw);
     const hmin = argExt(S.hip, s, e, 'min');
     const amin = argExt(S.ankle, s, e, 'min');
     const amax = argExt(S.ankle, s, e, 'max');
@@ -346,6 +361,12 @@ export function analyzeSagittal(frames, opts = {}) {
     shoulderToWristMm: k ? median(P.map((p) => (p.shoulder && p.wrist ? dist(p.shoulder, p.wrist) : null))) * k : null,
   };
 
+  // ---- mosso: allungamento degli adesivi di pedivella e caviglia (solo con adesivi)
+  const blurPx = median(frames.map((f) => f.mk?.blur?.spindle ?? f.mk?.blur?.ankle ?? null));
+  const blurMm = k && Number.isFinite(blurPx) ? blurPx * k : null;
+  const blurBad = blurMm != null && blurMm > 30;
+  if (blurMm != null && blurMm > 15) warnings.push({ level: blurBad ? 'warn' : 'info', text: `Il piede risulta mosso di circa ${blurMm.toFixed(0)} mm per fotogramma: ${blurBad ? 'gli adesivi del piede possono sfuggire. ' : ''}Aggiungi luce (il telefono accorcia l'esposizione) per immagini più nitide.` });
+
   // ---- controlli di qualità
   if (detectionRate < 0.85) warnings.push({ level: 'warn', text: `Ciclista rilevato solo nel ${(detectionRate * 100).toFixed(0)}% dei fotogrammi. Migliora luce e contrasto e inquadra tutto il corpo.` });
   if (fps < 24) warnings.push({ level: 'warn', text: `Frequenza di campionamento bassa (${fps.toFixed(0)} fps): i picchi di estensione possono essere sottostimati. Usa 60 fps se possibile.` });
@@ -367,13 +388,64 @@ export function analyzeSagittal(frames, opts = {}) {
   return {
     view: 'side', side, facing, fps, nFrames: n, detectionRate, markerSpindle, markerCoverage: markerCoverage(frames),
     circle, circleSource, bb, mmPerPx, scaleSource, crankLengthMm, seatTubeDeg, crankBased,
-    points: P, series: S, cycles, metrics: M, curves, saddle, body,
+    points: Praw, pointsCorrected: yaw.correct ? P : null, yaw, series: S, cycles, metrics: M, curves, saddle, body,
     events: {
       maxExt: pickFrame('kneeExtFrame'), bdc: pickFrame('bdcFrame'), three: pickFrame('threeFrame'),
       tdc: pickFrame('tdcFrame'), hipMin: pickFrame('hipMinFrame'),
     },
-    quality: { warnings, detectionRate, circleRel: circle?.relResidual ?? null, coverage: circle?.coverage ?? null, thighCV, cyclesUsed: cycles.length, sideScore: sideInfo.score },
+    quality: { warnings, detectionRate, circleRel: circle?.relResidual ?? null, coverage: circle?.coverage ?? null, thighCV, cyclesUsed: cycles.length, sideScore: sideInfo.score, yawDeg: yaw.deg, yawBad: yaw.deg != null && yaw.deg > (markerSpindle ? 10 : 20), blurMm, blurBad },
   };
+}
+
+/** Stima dello sbieco dal percorso del perno del pedale. */
+function estimateYaw(spindlePts, rigid) {
+  const e = fitEllipseAxis(spindlePts);
+  if (!e || e.coverage < 0.75 || e.relResidual > 0.12) return { deg: null, correct: false, ellipse: e };
+  // asse compresso: orizzontale = telecamera ruotata attorno alla verticale (il caso tipico)
+  const q = Math.min(e.rx, e.ry) / Math.max(e.rx, e.ry);
+  const axis = e.rx < e.ry ? 'x' : 'y';
+  const deg = Math.acos(Math.min(1, q)) * RAD;
+  // correzione solo se il punto è rigido sulla pedivella (adesivo) e lo sbieco supera il rumore di stima
+  const correct = rigid && deg >= 3 && deg <= 30;
+  return { deg, q, axis, cx: e.cx, cy: e.cy, correct, ratio: e.ratio, ellipse: e };
+}
+
+/** Riporta i punti nel piano della bici allungando l'asse compresso attorno al centro dell'ellisse. */
+function stretchPoints(p, yaw) {
+  const out = {};
+  for (const [k, v] of Object.entries(p)) {
+    out[k] = v && typeof v.x === 'number'
+      ? (yaw.axis === 'x' ? { x: yaw.cx + (v.x - yaw.cx) / yaw.q, y: v.y } : { x: v.x, y: yaw.cy + (v.y - yaw.cy) / yaw.q })
+      : v;
+  }
+  return out;
+}
+
+/** Affina un estremo con una parabola ai minimi quadrati sui campioni a ±hw. */
+function refinePeak(arr, ext, hw) {
+  if (!ext) return ext;
+  const xs = [], ys = [];
+  for (let k = -hw; k <= hw; k++) {
+    const v = arr[ext.index + k];
+    if (v != null && Number.isFinite(v)) { xs.push(k); ys.push(v); }
+  }
+  if (xs.length < 5) return ext;
+  // fit y = a + b x + c x²
+  let s0 = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0, t0 = 0, t1 = 0, t2 = 0;
+  for (let i = 0; i < xs.length; i++) {
+    const x = xs[i], y = ys[i];
+    s0++; s1 += x; s2 += x * x; s3 += x ** 3; s4 += x ** 4; t0 += y; t1 += x * y; t2 += x * x * y;
+  }
+  const det = (m) => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+  const M = [[s0, s1, s2], [s1, s2, s3], [s2, s3, s4]];
+  const D = det(M);
+  if (Math.abs(D) < 1e-9) return ext;
+  const col = (j, v) => M.map((r, i) => r.map((c, k) => (k === j ? v[i] : c)));
+  const a = det(col(0, [t0, t1, t2])) / D, b = det(col(1, [t0, t1, t2])) / D, c = det(col(2, [t0, t1, t2])) / D;
+  if (Math.abs(c) < 1e-9) return ext;
+  const xv = -b / (2 * c);
+  if (Math.abs(xv) > hw * 0.6) return ext; // vertice fuori finestra: curva non parabolica, tengo il grezzo
+  return { value: a + b * xv + c * xv * xv, index: ext.index, raw: ext.value };
 }
 
 function unwrap(angles) {
@@ -435,7 +507,15 @@ export function analyzeFrontal(frames, opts = {}) {
   }, fps);
 
   const hipW = median(P.map((p) => (p.lHip && p.rHip ? Math.abs(p.lHip.x - p.rHip.x) : null)));
-  const k = manualScale || null;
+  // scala dalla tibia misurata in vista laterale: nel giro la tibia passa per la verticale e la sua
+  // lunghezza apparente massima è quella reale; sta alla profondità delle ginocchia (niente errore prospettico)
+  let shankScale = null;
+  if (!manualScale && Number.isFinite(opts.shankMm) && opts.shankMm > 250 && opts.shankMm < 600) {
+    const pxs = ['l', 'r'].map((L) => percentile(P.map((p) => (p[L + 'Knee'] && p[L + 'Ankle'] ? dist(p[L + 'Knee'], p[L + 'Ankle']) : null)), 0.9));
+    if (pxs.every((v) => Number.isFinite(v) && v > 20)) shankScale = opts.shankMm / mean(pxs);
+  }
+  const k = manualScale || shankScale || null;
+  const scaleSource = manualScale ? 'manual' : shankScale ? 'shank' : 'none';
   const unit = k ? 'mm' : '%';
   const toUnit = (px) => (px == null ? null : k ? px * k : (px / hipW) * 100);
 
@@ -496,11 +576,12 @@ export function analyzeFrontal(frames, opts = {}) {
 
   if (detectionRate < 0.85) warnings.push({ level: 'warn', text: `Ciclista rilevato solo nel ${(detectionRate * 100).toFixed(0)}% dei fotogrammi.` });
   if (legs.l.cycles.length < 5 || legs.r.cycles.length < 5) warnings.push({ level: 'warn', text: 'Pochi cicli validi in vista frontale: registra almeno 20–30 s centrati sulla bici.' });
-  if (!k) warnings.push({ level: 'info', text: 'Senza calibrazione manuale le distanze sono espresse in % della larghezza del bacino (distanza tra i centri delle anche).' });
+  if (!k) warnings.push({ level: 'info', text: 'Senza una ripresa laterale le distanze sono espresse in % della larghezza del bacino (distanza tra i centri delle anche).' });
+  if (shankScale) warnings.push({ level: 'info', text: `Distanze in mm: scala ricavata dalla tibia misurata nelle riprese laterali (${opts.shankMm.toFixed(0)} mm).` });
 
   const asym = (a, b) => (Number.isFinite(a) && Number.isFinite(b) && Math.max(a, b) > 0 ? (Math.abs(a - b) / Math.max(a, b)) * 100 : null);
   return {
-    view: 'front', fps, nFrames: n, detectionRate, unit, mmPerPx: k, hipWidthPx: hipW, markerCoverage: markerCoverage(frames),
+    view: 'front', fps, nFrames: n, detectionRate, unit, mmPerPx: k, scaleSource, hipWidthPx: hipW, markerCoverage: markerCoverage(frames),
     points: P, legs,
     pelvis: { series: pelvis, range: pelvisRange, mean: pelvisMean },
     shoulders: { series: shoulders, range: shoulderRange },

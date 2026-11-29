@@ -43,6 +43,26 @@ export function combineReport(views, profileKey, intensity) {
   const saddleCertain = sides.some((k) => kneeItem(k).status !== 'ok' && kneeItem(k).certain);
   if (saddle) { saddle.unc = saddleUnc || null; saddle.certain = saddleCertain; }
 
+  // coerenza tra le due riprese laterali: coscia e gamba in mm (scala dalla pedivella di ciascuna ripresa)
+  // devono coincidere; se no, una delle due è in prospettiva o con punti sbagliati
+  let consistency = null;
+  if (sides.length === 2) {
+    const len = (k) => ({ thigh: views[k].body?.thighMm, shank: views[k].body?.shankMm });
+    const R = len('side_right'), L = len('side_left');
+    const rd = (a, b) => (Number.isFinite(a) && Number.isFinite(b) ? Math.abs(a - b) / ((a + b) / 2) : null);
+    const dThigh = rd(R.thigh, L.thigh), dShank = rd(R.shank, L.shank);
+    const worst = Math.max(dThigh ?? 0, dShank ?? 0);
+    const precise = sides.every((k) => rel[k].key === 'markers');
+    const thr = precise ? 0.03 : 0.06;
+    if (dThigh != null || dShank != null) {
+      consistency = { thighDiff: dThigh, shankDiff: dShank, threshold: thr, ok: worst <= thr };
+      if (!consistency.ok) {
+        const seg = (dThigh ?? 0) >= (dShank ?? 0) ? ['coscia', R.thigh, L.thigh] : ['gamba', R.shank, L.shank];
+        actions.push({ priority: 2, area: 'Coerenza riprese', level: 'consider', views: ['DX', 'SX'], text: `Le due riprese laterali non sono coerenti: la ${seg[0]} misura ${fmt(seg[1])} mm a destra e ${fmt(seg[2])} mm a sinistra (${(worst * 100).toFixed(0)}% di differenza, ammesso ${(thr * 100).toFixed(0)}%). Una delle due è probabilmente di sbieco o con punti stimati male: le differenze tra le gambe non sono attendibili. Rifai la ripresa con l'avviso di qualità.` });
+      }
+    }
+  }
+
   if (sides.length === 2) {
     const diff = knee.side_right - knee.side_left;
     // differenza tra le gambe distinguibile solo se supera l'incertezza combinata dei due lati (minimo 6°)
@@ -51,7 +71,9 @@ export function combineReport(views, profileKey, intensity) {
     if (Math.abs(diff) >= 6 && Math.abs(diff) < thr) {
       actions.push({ priority: 3, area: 'Asimmetria gambe', level: 'info', views: ['DX', 'SX'], text: `Differenza di ${Math.abs(diff).toFixed(0)}° tra le gambe (DX ${fmt(knee.side_right, 1)}°, SX ${fmt(knee.side_left, 1)}°), ma con l'incertezza di misura attuale (±${eR}° per lato) servono almeno ${thr}° per parlare di asimmetria. Per verificarla ripeti le due riprese laterali con gli adesivi.` });
     }
-    if (Math.abs(diff) >= thr) {
+    if (Math.abs(diff) >= thr && consistency && !consistency.ok) {
+      actions.push({ priority: 3, area: 'Asimmetria gambe', level: 'info', views: ['DX', 'SX'], text: `Differenza di ${Math.abs(diff).toFixed(0)}° tra le gambe (DX ${fmt(knee.side_right, 1)}°, SX ${fmt(knee.side_left, 1)}°), ma le due riprese non sono coerenti tra loro: rifai quella segnalata prima di trarre conclusioni.` });
+    } else if (Math.abs(diff) >= thr) {
       const ext = diff < 0 ? 'destra' : 'sinistra';
       actions.push({ priority: 2, area: 'Asimmetria gambe', level: 'consider', views: ['DX', 'SX'], text: `La gamba ${ext} risulta più estesa di ${Math.abs(diff).toFixed(0)}° (DX ${fmt(knee.side_right, 1)}°, SX ${fmt(knee.side_left, 1)}°). Prima verifica che le due riprese siano identiche (stessa distanza, altezza e perpendicolarità) e, se possibile, usa gli adesivi. Se la differenza si conferma, le cause tipiche sono dismetria degli arti, tacchette in posizione diversa o bacino ruotato sulla sella: imposta l'altezza perché la gamba ${ext} non superi il range e fai valutare una dismetria prima di usare spessori sotto la tacchetta.` });
     }
@@ -103,7 +125,8 @@ export function combineReport(views, profileKey, intensity) {
     toDo: actions.filter((a) => a.level === 'action').length,
   };
   summary.reliability = rel;
-  return { evaluations: ev, actions, saddle, knee, summary, reliability: rel };
+  summary.consistency = consistency;
+  return { evaluations: ev, actions, saddle, knee, summary, reliability: rel, consistency };
 }
 
 const levelRank = (l) => ({ action: 0, consider: 1, info: 2, ok: 3 }[l] ?? 4);

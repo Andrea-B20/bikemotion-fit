@@ -239,6 +239,47 @@ Come lo usa l'app: ogni parametro riporta la propria incertezza; un valore fuori
 l'app li trova in meno del 60% dei fotogrammi, il report usa automaticamente margini intermedi (25–60%)
 o quelli senza adesivi (< 25%).
 
+### Controlli automatici sulla qualità della ripresa
+
+Prove numeriche sul ciclista sintetico (geometria nota) mostrano che l'errore casuale dei punti pesa poco,
+perché la media su molti cicli lo annulla, mentre gli errori **sistematici** pesano molto:
+
+| Errore simulato | Ginocchio | Sella |
+|---|---|---|
+| Tremolio casuale fino a 14 mm per punto | < 1° | < 3 mm |
+| Punto del ginocchio spostato di 2 cm in avanti | +4,9° | +16 mm |
+| Punto dell'anca spostato di 2 cm in avanti | −2,4° | −7 mm |
+| Telecamera di sbieco di 20° | −2,5° | −6,6 mm |
+| Pedivella dichiarata 170 invece di 172,5 mm | — | 0,4 mm |
+
+Per questo l'app:
+
+- **Sbieco**: con l'adesivo sulla **pedivella, sopra il perno del pedale** (un punto rigido sul cerchio) adatta
+  un'ellisse al percorso del pedale. Il rapporto tra gli assi è il coseno dell'angolo di sbieco: fino a 30°
+  i punti vengono riportati nel piano della bici (errore residuo < 0,1° sul sintetico), oltre 10° la ripresa
+  è segnalata da rifare e i margini di errore si allargano di un livello. Senza adesivi la traiettoria del
+  piede non è rigida (la caviglia ruota) e lo sbieco viene solo segnalato oltre 20°. Il vecchio controllo sul
+  residuo del cerchio non scattava mai (0,022 a 20° contro una soglia di 0,12).
+- **Picco del ginocchio**: la massima estensione è il vertice di una parabola ai minimi quadrati sui
+  fotogrammi a ±35° di pedivella dal minimo. Il minimo grezzo di una serie rumorosa è sempre troppo basso
+  (con 14 mm di tremolio −1,4°, cioè sella da abbassare per errore); con la parabola l'errore scende a −0,5/−0,8°.
+  Con questo affinamento 30 fps bastano: a 60 fps l'errore non migliora e il tempo di analisi raddoppia.
+- **Mosso**: a 90 rpm il pedale viaggia a circa 1,6 m/s, quindi con esposizione 1/60 s si sposta di circa 27 mm
+  per fotogramma. Il browser non permette di impostare l'esposizione. Con gli adesivi il mosso si misura
+  dall'allungamento della macchia di colore (√(12·(σ²max − σ²min))); oltre 30 mm i margini si allargano.
+  Dal vivo l'app chiede più luce se l'adesivo della pedivella risulta strisciato o se l'immagine è scura.
+- **Adesivi seguiti nel tempo**: ogni adesivo viene cercato prima dove lo prevede il moto dei due fotogrammi
+  precedenti; un salto incoerente (altro oggetto dello stesso colore) viene scartato. Caviglia e pedivella,
+  vicine tra loro, vengono riordinate se invertite (il perno del pedale è sempre più lontano dal ginocchio).
+- **Coerenza destra/sinistra**: coscia e gamba in mm (scala dalla pedivella in ciascuna ripresa) devono
+  coincidere tra i due lati entro il 3% con adesivi e il 6% senza; altrimenti l'asimmetria non viene considerata.
+- **Vista frontale in mm**: la scala viene dalla tibia misurata nelle riprese laterali. Nel giro la tibia passa
+  per la verticale, quindi la sua lunghezza apparente massima (90° percentile) è quella reale; sta alla
+  profondità delle ginocchia, per cui non c'è errore di prospettiva (che invece avrebbe una scala presa dal
+  manubrio, circa 40–50 cm più vicino alla telecamera).
+- **Confronto prima/dopo**: una variazione conta come reale solo se supera l'incertezza combinata delle due
+  misure, √(e₁² + e₂²).
+
 ### Protocollo di ripresa
 
 - Bici su rullo, **ruote in bolla**; telecamera **perpendicolare** al piano della bici, a livello, all'altezza della sella circa,

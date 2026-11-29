@@ -30,7 +30,12 @@ Versione per smartphone (web app installabile, iPhone e Android) con **riprese g
 3. **Analisi sul telefono** con il modello ad alta precisione e, se usi gli adesivi colorati, aggancio
    dei punti agli adesivi.
 4. **Report combinato**: altezza sella valida per entrambe le gambe, asimmetrie destra/sinistra,
-   tracking delle ginocchia, priorità delle modifiche, fotogrammi chiave; salvataggio e condivisione.
+   tracking delle ginocchia, priorità delle modifiche, fotogrammi chiave; salvataggio sul telefono
+   (con immagini e grafici), **report PDF** e **confronto prima/dopo** tra due sessioni.
+
+Controlli automatici sulla ripresa: correzione dello **sbieco** dal percorso dell'adesivo sulla pedivella,
+**mosso** misurato dalla forma degli adesivi, adesivi **seguiti nel tempo**, **coerenza** tra lato destro e
+sinistro, vista frontale in **mm** con la scala presa dalla tibia (dettagli in `docs/`, sezione 7).
 
 Include anche una **livella** per mettere la bici in bolla e misurare l'inclinazione della sella, e un
 **video tutorial** (2 minuti e mezzo) su come posizionare gli adesivi, con voce narrante opzionale.
@@ -103,6 +108,7 @@ esportazione JSON/CSV, report stampabile, calcolatore delle misure di partenza (
 | `mobile/tutorial/` | Video tutorial (MP4) e copertina |
 | `tools/render-tutorial.html` | Anteprima e generazione del video tutorial |
 | `js/videoproc.js` | Elaborazione dei video registrati |
+| `mobile/sessions.js` | Sessioni salvate (IndexedDB), confronto prima/dopo, report PDF |
 | `mobile/` | App per telefono (PWA): interfaccia, manifest, service worker, icone |
 | `tools/serve_https.py` | Server HTTPS locale per provare l'app sul telefono |
 | `tests/` | Test numerici con un ciclista sintetico di geometria nota |
@@ -110,12 +116,14 @@ esportazione JSON/CSV, report stampabile, calcolatore delle misure di partenza (
 ## Test
 
 ```bash
-node tests/synthetic.test.mjs && node tests/mobile.test.mjs
+node tests/synthetic.test.mjs && node tests/mobile.test.mjs && node tests/phase1.test.mjs
 ```
 
 ## Limiti
 
-L'analisi è 2D: la ripresa deve essere perpendicolare alla bici e in bolla. La stima della posa ha errori
+L'analisi è 2D: la ripresa deve essere perpendicolare alla bici e in bolla (con l'adesivo sulla pedivella lo
+sbieco fino a 30° viene corretto). L'app non è ancora stata validata su ciclisti reali: i margini di errore
+vengono dalla letteratura. La stima della posa ha errori
 tipici di 3–9° (meno precisa su piede e caviglia); le medie su 20–30 cicli riducono l'errore casuale.
 Le indicazioni sono punti di partenza da verificare a piccoli passi, non sostituiscono un bike fitter
 o un professionista sanitario in caso di dolore.

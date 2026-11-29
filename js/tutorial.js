@@ -16,7 +16,7 @@ const SIDE_POINTS = [
   { key: 'troch', title: 'Anca', tech: 'grande trocantere', where: 'L\'osso sul fianco che si muove ruotando la gamba', caption: 'Anca: appoggia le dita sul fianco e ruota la gamba in dentro e in fuori. L\'osso che senti muoversi è il punto giusto.' },
   { key: 'knee', title: 'Ginocchio', tech: 'epicondilo laterale del femore', where: 'L\'osso esterno, appena sopra la piega', caption: 'Ginocchio: con il pedale in avanti, cerca l\'osso sul lato esterno, appena sopra la piega del ginocchio.' },
   { key: 'ankle', title: 'Caviglia', tech: 'malleolo laterale', where: 'L\'osso tondo all\'esterno della caviglia', caption: 'Caviglia: l\'osso tondo che sporge all\'esterno. Va bene anche sopra il calzino.' },
-  { key: 'mt5', title: 'Piede', tech: 'testa del 5° metatarso', where: 'Lato esterno della scarpa, nel punto più largo', caption: 'Piede: sul lato esterno della scarpa, nel punto più largo del piede, più o meno sopra il pedale.' },
+  { key: 'crank', title: 'Pedivella', tech: 'perno del pedale', where: 'Sulla faccia esterna, sopra il perno del pedale', caption: 'Pedivella: l\'ultimo adesivo va sulla bici. Mettilo sulla faccia esterna della pedivella, proprio sopra il perno del pedale.' },
 ];
 const FRONT_POINTS = [
   { key: 'asis', title: 'Bacino', tech: 'spina iliaca anteriore', where: 'Le due punte ossee davanti, ai lati della pancia', caption: 'Ora la vista da davanti. Bacino: le due punte ossee davanti, ai lati della pancia, all\'altezza della cintura. Un adesivo per lato.' },
@@ -84,7 +84,7 @@ const SIDE_LM = {
   troch: P(SIDE.H.x, SIDE.H.y),
   knee: P(lerp(SIDE.K.x, SIDE.H.x, 0.07), lerp(SIDE.K.y, SIDE.H.y, 0.07)),
   ankle: P(SIDE.A.x + 2, SIDE.A.y + 4),
-  mt5: P(lerp(SIDE.heel.x, SIDE.toe.x, 0.66), lerp(SIDE.heel.y, SIDE.toe.y, 0.66) - 4),
+  crank: P(SIDE.spindle.x, SIDE.spindle.y),
 };
 
 // vista frontale
@@ -206,7 +206,7 @@ function drawSideBones(ctx, a) {
   boneLine(ctx, [P(S.K.x - 9, S.K.y + 8), P(S.A.x - 3, S.A.y)], 3);
   boneKnob(ctx, SIDE_LM.knee, 9); boneKnob(ctx, SIDE_LM.ankle, 8);
   // piede
-  boneLine(ctx, [P(S.heel.x + 6, S.heel.y - 4), SIDE_LM.mt5, P(S.toe.x - 10, S.toe.y - 4)], 5); boneKnob(ctx, SIDE_LM.mt5, 6);
+  boneLine(ctx, [P(S.heel.x + 6, S.heel.y - 4), P(lerp(S.heel.x, S.toe.x, 0.66), lerp(S.heel.y, S.toe.y, 0.66) - 4), P(S.toe.x - 10, S.toe.y - 4)], 5);
   // spalla, omero, avambraccio
   boneLine(ctx, [P(S.Sh.x - 40, S.Sh.y + 10), SIDE_LM.acromion], 5); boneKnob(ctx, SIDE_LM.acromion, 7);
   boneLine(ctx, [S.Sh, S.E], 7); boneKnob(ctx, SIDE_LM.elbow, 8);

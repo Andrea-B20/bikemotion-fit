@@ -38,8 +38,19 @@ export const METRIC_ERR = {
 /** Profilo di affidabilità di un risultato in base agli adesivi effettivamente trovati. */
 export function reliabilityOf(result) {
   const c = result?.markerCoverage ?? 0;
-  const p = c >= 0.6 ? RELIABILITY.markers : c >= 0.25 ? RELIABILITY.partial : RELIABILITY.markerless;
-  return { ...p, coverage: c };
+  const base = c >= 0.6 ? RELIABILITY.markers : c >= 0.25 ? RELIABILITY.partial : RELIABILITY.markerless;
+  // ripresa di sbieco o mossa: margini di errore di un livello più larghi (gli angoli fuori piano e il mosso
+  // non si correggono del tutto); la modalità (key) resta quella delle riprese
+  const issues = [];
+  if (result?.quality?.yawBad) issues.push('ripresa di sbieco');
+  if (result?.quality?.blurBad) issues.push('immagine mossa');
+  if (!issues.length) return { ...base, coverage: c, issues };
+  const p = base.key === 'markers' ? RELIABILITY.partial : RELIABILITY.markerless;
+  return {
+    ...base, level: p.level, err: p.err, coverage: c, issues,
+    label: `${base.label} · ${issues.join(', ')}`,
+    summary: `${issues.join(' e ').replace(/^./, (x) => x.toUpperCase())}: i margini di errore sono più ampi del normale. Rifai la ripresa per avere la precisione piena.`,
+  };
 }
 
 /** Incertezza di una metrica (stessa unità della metrica). */

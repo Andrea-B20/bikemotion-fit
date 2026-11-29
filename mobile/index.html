@@ -41,6 +41,8 @@
 
     <h2 class="h2">Sessioni salvate</h2>
     <div id="sessions" class="list"><p class="muted">Nessuna sessione salvata.</p></div>
+    <p class="muted small" id="compare-hint" hidden>Tocca le due sessioni da confrontare.</p>
+    <button class="btn block" id="compare-btn" hidden>Confronta due sessioni</button>
 
     <p class="muted small install" id="install-hint">Per usarla come un'app: menu Condividi → <b>Aggiungi alla schermata Home</b>. I video restano sul telefono, nessun caricamento online.</p>
   </div>
@@ -151,7 +153,7 @@
         <li><b>Grande trocantere</b>: la sporgenza ossea sul fianco; si sente muovere ruotando la gamba.</li>
         <li><b>Epicondilo laterale del femore</b>: sul lato esterno del ginocchio, all'altezza dell'articolazione (pedivella a ore 3).</li>
         <li><b>Malleolo laterale</b>: l'osso esterno della caviglia.</li>
-        <li><b>5° metatarso</b>: sulla scarpa, lato esterno, nel punto più largo del piede (vicino alla tacchetta).</li>
+        <li><b>Pedivella</b>: sulla faccia esterna della pedivella, proprio sopra il perno del pedale (è sulla bici, non sulla scarpa). Serve a misurare il cerchio della pedalata e lo sbieco della ripresa.</li>
         <li>Vista frontale: <b>spina iliaca anteriore</b>, la sporgenza del bacino davanti (sx e dx).</li>
         <li>Vista frontale: <b>centro della rotula</b> (sx e dx).</li>
         <li>Vista frontale: <b>centro della caviglia</b> davanti, tra i due malleoli (sx e dx).</li>
@@ -270,10 +272,23 @@
     <div id="view-detail"></div>
 
     <div class="row2 sticky-actions">
-      <button class="btn" id="save-btn">Salva sessione</button>
-      <button class="btn" id="json-btn">Esporta dati</button>
+      <button class="btn" id="save-btn">Salva</button>
+      <button class="btn" id="pdf-btn">PDF</button>
+      <button class="btn" id="json-btn">Dati</button>
     </div>
     <button class="btn block" id="redo-btn">Rifai una ripresa</button>
+  </div>
+</section>
+
+<!-- ============================================================ CONFRONTO -->
+<section class="screen" id="s-compare">
+  <nav class="topnav"><button class="back" data-go="s-home" aria-label="Home">‹</button><span>Prima e dopo</span><span></span></nav>
+  <div class="pad">
+    <div class="cmp-head" id="cmp-head"></div>
+    <div class="card saddle" id="cmp-saddle"></div>
+    <div class="chartbox"><h2 id="cmp-chart-title">Flessione del ginocchio</h2><canvas id="cmp-chart"></canvas></div>
+    <div id="cmp-rows"></div>
+    <p class="muted small" id="cmp-note"></p>
   </div>
 </section>
 

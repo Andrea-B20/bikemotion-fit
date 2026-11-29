@@ -144,7 +144,7 @@ select, input[type=number] { width: 100%; min-height: 46px; background: var(--pa
 .snaps img { width: 100%; display: block; }
 .snaps figcaption { padding: 8px 12px; font-size: 13px; color: var(--muted); }
 .chartbox { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: 10px 0; }
-.chartbox h4 { margin: 0 0 6px; font-size: 13px; }
+.chartbox h4, .chartbox h2 { margin: 0 0 6px; font-size: 13px; }
 .chartbox canvas { width: 100%; height: 190px; display: block; }
 .warnbox { font-size: 13px; padding: 10px 12px; border-radius: 10px; background: rgba(251,191,36,.07); border: 1px solid rgba(251,191,36,.35); margin: 8px 0; }
 
@@ -207,3 +207,15 @@ select, input[type=number] { width: 100%; min-height: 46px; background: var(--pa
 .tut-card .lbl small { color: #c9ced8; font-size: 12.5px; }
 #tut-video { width: 100%; border-radius: 12px; background: #000; margin-bottom: 12px; aspect-ratio: 16 / 9; }
 a.btn { text-decoration: none; }
+
+/* sessioni: elimina, selezione per il confronto */
+.row2.sticky-actions { grid-template-columns: 1fr 1fr 1fr; }
+.list .item .del { background: none; border: 0; color: var(--muted); font-size: 16px; width: 44px; height: 44px; margin: -10px -10px -10px 0; border-radius: 10px; cursor: pointer; }
+.list .item .del:active { background: var(--line); }
+.list .item .pick { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; color: var(--bg); font-weight: 700; font-size: 14px; flex: none; }
+.list .item.picked { border-color: var(--accent); }
+.list .item.picked .pick { background: var(--accent); border-color: var(--accent); }
+#compare-btn { margin-top: 10px; }
+.cmp-head { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.cmp-head > div { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
+.cmp-head b { display: block; font-size: 17px; }
