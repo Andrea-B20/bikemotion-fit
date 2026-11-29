@@ -60,6 +60,21 @@ for (const yaw of [8, 15]) {
   check('pedivella: stima robusta a uno scostamento costante del piede', Math.abs(rSh.crankMarker.distMm - 45) < 3, rSh.crankMarker.distMm.toFixed(1));
 }
 
+// --- adesivo della pedivella coperto dalla scarpa intorno a ore 6
+{
+  const hide = (fr, half) => fr.map((f) => {
+    const phi = ((90 / 60) * 360 * f.t) % 360;
+    return Math.abs(phi - 180) < half ? { ...f, extra: null, mk: { hits: 6, expected: 7 } } : f;
+  });
+  for (const half of [30, 60]) {
+    const r = analyzeSagittal(hide(withCrank(base.frames, 40), half), opts);
+    check(`pedivella coperta ±${half}° a ore 6: nessuno sbieco finto`, !r.yaw.correct && !r.quality.yawBad, `${r.yaw.deg?.toFixed(1)}°`);
+    check(`pedivella coperta ±${half}° a ore 6: sella e distanza corrette`, Math.abs(r.saddle.deltaMm - ref.saddle.deltaMm) < 1 && Math.abs(r.crankMarker.distMm - 40) < 2, `${r.saddle.deltaMm.toFixed(1)} mm, ${r.crankMarker.distMm.toFixed(1)} mm`);
+  }
+  const r12 = analyzeSagittal(hide(withCrank(squeeze(base.frames, 12), 40), 40), opts);
+  check('pedivella coperta ±40° e sbieco vero di 12°: sbieco stimato e corretto', Math.abs(r12.yaw.deg - 12) < 1 && Math.abs(r12.metrics.kneeExt.mean - truth) < 0.4, `${r12.yaw.deg.toFixed(1)}°, ginocchio ${r12.metrics.kneeExt.mean.toFixed(2)}`);
+}
+
 // --- picco del ginocchio con rumore: l'errore sistematico verso "più esteso" si riduce
 {
   let bias = 0;
@@ -121,6 +136,19 @@ for (const yaw of [8, 15]) {
   const no = [[224, 172, 140], [170, 110, 75], [240, 220, 40], [40, 170, 230]].every((c) => !findMarker(patch(c), 10, 10, 8, t));
   check('preset verde: riconosce verde fluo e verdi brillanti', yes);
   check('preset verde: ignora pelle, giallo e azzurro', no);
+}
+
+// --- adesivo visto a metà scartato
+{
+  const W2 = 120;
+  const img2 = (rx, cx) => { const data = new Uint8ClampedArray(W2 * W2 * 4); for (let i = 0; i < W2 * W2; i++) data.set([40, 40, 40, 255], i * 4); for (let y = -5; y <= 5; y++) for (let x = -rx; x <= 5; x++) { if (x * x + y * y > 25) continue; data.set([90, 255, 60, 255], ((60 + y) * W2 + cx + x) * 4); } return { width: W2, height: W2, data }; };
+  const tr = createMarkerTracker();
+  const lmK = Array.from({ length: 33 }, () => ({ x: 0, y: 0, v: 0.9 })); lmK[26] = { x: 60, y: 60, v: 0.9 };
+  const plan1 = markerPlan('side', 'right').filter((m) => m.key === 'knee');
+  const t = makeTarget({ h: 105 });
+  for (let i = 0; i < 6; i++) refineWithMarkers(img2(5, 60), 1, lmK, plan1, t, tr);
+  const rp = refineWithMarkers(img2(-2, 60), 1, lmK, plan1, t, tr); // metà sinistra coperta
+  check('adesivo visto a metà: scartato', rp.hits === 0 && tr.partial === 1, `hits ${rp.hits}, scartati ${tr.partial}`);
 }
 
 // --- coerenza DX/SX

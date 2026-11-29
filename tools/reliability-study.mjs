@@ -106,6 +106,7 @@ function sessionErrors(markers, pb) {
   }
   e.crank = v2(2);
   e.crankD = U(30, 50); // distanza adesivo–perno, non comunicata all'app (la stima da sola)
+  e.crankHide = U(10, 45); // tratto del giro in cui l'adesivo è coperto dalla scarpa (± gradi attorno a ore 6)
   return e;
 }
 
@@ -142,7 +143,9 @@ function shoot(r, h, c, { side = 'right', markers = false, crankSticker = marker
     if (markers) {
       f.mk = { hits: crankSticker ? 7 : 6, expected: 7 };
       // adesivo sulla faccia esterna della pedivella a err.crankD mm dal perno, verso il movimento centrale
-      if (crankSticker) f.extra = { crank: toPx(add(mul(near.spindle, 1 - err.crankD / CRANK), add(err.crank, v2(1.5)))) };
+      // intorno a ore 6 l'adesivo passa dietro la scarpa per ±err.crankHide gradi
+      const hidden = Math.abs((((phi % 360) + 360) % 360) - 180) < err.crankHide;
+      if (crankSticker && !hidden) f.extra = { crank: toPx(add(mul(near.spindle, 1 - err.crankD / CRANK), add(err.crank, v2(1.5)))) };
     }
     frames.push(f);
   }

@@ -162,9 +162,19 @@ export function analyzeSagittal(frames, opts = {}) {
   let P = extractPoints(frames, idx, fps);
   for (const p of P) p.spindle = p.heel && p.foot ? add(p.heel, mul(sub(p.foot, p.heel), SPINDLE_RATIO)) : null;
   // adesivo sulla faccia esterna della pedivella, 3–5 cm dal pedale verso il centro (dove pedale e scarpa
-  // non lo coprono): è un punto rigido sulla pedivella, quindi descrive un cerchio esatto attorno al movimento centrale
-  const markerCrank = frames.filter((f) => f.extra?.crank).length > 0.5 * frames.length;
-  if (markerCrank) smoothPoints(frames.map((f) => f.extra?.crank ?? null), fps).forEach((q, i) => { P[i].crankMk = q; });
+  // non lo coprono): è un punto rigido sulla pedivella, quindi descrive un cerchio esatto attorno al movimento centrale.
+  // Intorno a ore 6 può passare dietro la scarpa: i buchi NON si riempiono in linea retta (la retta taglia il cerchio
+  // e lo fa sembrare schiacciato, cioè uno sbieco che non c'è) ma lungo il cerchio, dopo averlo ricostruito.
+  const withLmN = Math.max(1, frames.filter((f) => f.lm).length);
+  const crankSeen = frames.filter((f) => f.extra?.crank).length / withLmN;
+  const markerCrank = crankSeen > 0.5;
+  if (markerCrank) {
+    const win = fps >= 75 ? 9 : fps >= 45 ? 7 : 5;
+    const xs = savgol(frames.map((f) => f.extra?.crank?.x ?? null), win), ys = savgol(frames.map((f) => f.extra?.crank?.y ?? null), win);
+    P.forEach((p, i) => { p.crankMk = xs[i] != null && ys[i] != null ? { x: xs[i], y: ys[i] } : null; });
+  } else if (crankSeen > 0.1) {
+    warnings.push({ level: 'warn', text: `Adesivo della pedivella visto solo nel ${(crankSeen * 100).toFixed(0)}% dei fotogrammi: non usato (sbieco non corretto). Spostalo 1–2 cm più verso il centro della pedivella, dove la scarpa non lo copre.` });
+  }
 
   // sbieco: il cerchio della pedivella appare come un'ellisse. Con l'adesivo sulla pedivella il rapporto tra
   // gli assi misura l'angolo; senza, la caviglia che ruota deforma la traiettoria del piede di qualche % e si
@@ -172,6 +182,7 @@ export function analyzeSagittal(frames, opts = {}) {
   let Praw = P;
   const yaw = estimateYaw(P.map((p) => (markerCrank ? p.crankMk : p.spindle)), markerCrank);
   if (yaw.correct) P = P.map((p) => stretchPoints(p, yaw));
+  const unstretch = (pt) => (!pt || !yaw.correct ? pt : yaw.axis === 'x' ? { x: yaw.cx + (pt.x - yaw.cx) * yaw.q, y: pt.y } : { x: pt.x, y: yaw.cy + (pt.y - yaw.cy) * yaw.q });
   if (yaw.deg != null && yaw.deg > (markerCrank ? 10 : 20)) {
     warnings.push({ level: 'warn', text: `La telecamera era di sbieco di circa ${yaw.deg.toFixed(0)}° rispetto alla bici${yaw.correct ? ' (valori corretti, ma con meno precisione)' : ''}. Rifai la ripresa con il telefono parallelo alla bici.` });
   } else if (yaw.correct && yaw.deg >= 3) {
@@ -180,34 +191,40 @@ export function analyzeSagittal(frames, opts = {}) {
 
   // perno del pedale dall'adesivo della pedivella: sta sulla stessa retta dal movimento centrale, più lontano
   // di L / (L − d), con d = distanza adesivo–perno. Se d non è stata misurata la si stima dai punti del piede:
-  // la loro proiezione sulla direzione della pedivella, mediata su giri interi, annulla gli scostamenti costanti
-  // (suola, errori di MediaPipe) e dà il raggio del perno.
+  // la loro proiezione sulla direzione della pedivella vale R + a·cos φ + b·sin φ (gli scostamenti costanti
+  // della suola e di MediaPipe danno solo i termini in φ), e il fit ai minimi quadrati ricava R anche se
+  // manca il tratto in cui l'adesivo è coperto.
   let crankMarker = null;
   if (markerCrank) {
     const c0 = fitCircle(P.map((p) => p.crankMk));
-    if (c0 && c0.coverage >= 0.75 && c0.relResidual < 0.1) {
+    if (c0 && c0.coverage >= 0.6 && c0.relResidual < 0.1) {
       const bb0 = { x: c0.cx, y: c0.cy };
+      const filled = fillAlongCircle(P.map((p) => p.crankMk), c0, Math.max(3, Math.round(fps * 0.4)));
       const dIn = opts.crankMarkerMm;
       let ratio, source;
       if (Number.isFinite(dIn) && dIn >= 0 && dIn < 0.6 * crankLengthMm) { ratio = crankLengthMm / (crankLengthMm - dIn); source = 'measured'; }
       else {
-        const proj = P.map((p) => {
-          if (!p.crankMk || !p.spindle) return null;
+        const rows = [];
+        P.forEach((p) => {
+          if (!p.crankMk || !p.spindle) return;
           const r = dist(p.crankMk, bb0);
-          return r > 0 ? dot(sub(p.spindle, bb0), sub(p.crankMk, bb0)) / r : null;
+          if (!(r > 0)) return;
+          const u = mul(sub(p.crankMk, bb0), 1 / r);
+          rows.push({ c: u.x, s: u.y, y: dot(sub(p.spindle, bb0), u) });
         });
-        ratio = mean(proj) / c0.r; source = 'estimated';
+        const R = harmonicMean(rows);
+        ratio = R / c0.r; source = 'estimated';
         const dEst = crankLengthMm * (1 - 1 / ratio);
         if (!(dEst > -15 && dEst < 90)) { ratio = crankLengthMm / (crankLengthMm - 40); source = 'default'; }
         ratio = Math.max(1, ratio);
       }
       const ext = (pt) => (pt ? add(bb0, mul(sub(pt, bb0), ratio)) : null);
-      P = P.map((p) => ({ ...p, spindle: ext(p.crankMk) }));
-      const rawBB = yaw.correct ? { x: yaw.cx, y: yaw.cy } : bb0;
-      Praw = Praw.map((p) => ({ ...p, spindle: p.crankMk ? add(rawBB, mul(sub(p.crankMk, rawBB), ratio)) : null }));
-      crankMarker = { ratio, distMm: crankLengthMm * (1 - 1 / ratio), source };
+      P = P.map((p, i) => ({ ...p, crankMk: filled[i], spindle: ext(filled[i]) }));
+      Praw = Praw.map((p, i) => ({ ...p, spindle: unstretch(P[i].spindle) }));
+      crankMarker = { ratio, distMm: crankLengthMm * (1 - 1 / ratio), source, seen: crankSeen };
       if (source === 'estimated') warnings.push({ level: 'info', text: `Adesivo della pedivella a circa ${crankMarker.distMm.toFixed(0)} mm dal perno del pedale (stimato). Se misuri questa distanza con il righello e la inserisci nelle impostazioni, le misure in mm diventano più precise.` });
       if (source === 'default') warnings.push({ level: 'warn', text: 'Non riesco a stimare la distanza tra l\'adesivo della pedivella e il perno del pedale: uso 40 mm. Misurala con il righello e inseriscila nelle impostazioni.' });
+      if (crankSeen < 0.8) warnings.push({ level: 'info', text: `L'adesivo della pedivella è rimasto coperto nel ${((1 - crankSeen) * 100).toFixed(0)}% dei fotogrammi (di solito dietro la scarpa, intorno a ore 6): il tratto mancante è stato ricostruito lungo il cerchio. Se puoi, spostalo 1–2 cm più verso il centro della pedivella.` });
     }
   }
 
@@ -431,7 +448,8 @@ export function analyzeSagittal(frames, opts = {}) {
 /** Stima dello sbieco dal percorso del perno del pedale. */
 function estimateYaw(spindlePts, rigid) {
   const e = fitEllipseAxis(spindlePts);
-  if (!e || e.coverage < 0.75 || e.relResidual > 0.12) return { deg: null, correct: false, ellipse: e };
+  // l'adesivo rigido è preciso: basta vedere 7 settori su 12 (manca il tratto coperto dalla scarpa)
+  if (!e || e.coverage < (rigid ? 0.58 : 0.75) || e.relResidual > 0.12) return { deg: null, correct: false, ellipse: e };
   // asse compresso: orizzontale = telecamera ruotata attorno alla verticale (il caso tipico)
   const q = Math.min(e.rx, e.ry) / Math.max(e.rx, e.ry);
   const axis = e.rx < e.ry ? 'x' : 'y';
@@ -439,6 +457,47 @@ function estimateYaw(spindlePts, rigid) {
   // correzione solo se il punto è rigido sulla pedivella (adesivo) e lo sbieco supera il rumore di stima
   const correct = rigid && deg >= 3 && deg <= 30;
   return { deg, q, axis, cx: e.cx, cy: e.cy, correct, ratio: e.ratio, ellipse: e };
+}
+
+/** Riempie i buchi (fino a maxGap fotogrammi) lungo il cerchio c, interpolando l'angolo e non la posizione. */
+function fillAlongCircle(pts, c, maxGap) {
+  const ang = pts.map((p) => (p ? Math.atan2(p.y - c.cy, p.x - c.cx) : null));
+  const un = [];
+  let prev = null, off = 0;
+  for (const a of ang) {
+    if (a == null) { un.push(null); continue; }
+    if (prev != null) { const d = a - prev; if (d > Math.PI) off -= 2 * Math.PI; else if (d < -Math.PI) off += 2 * Math.PI; }
+    un.push(a + off); prev = a;
+  }
+  const out = pts.slice();
+  let i = 0;
+  while (i < un.length) {
+    if (un[i] != null) { i++; continue; }
+    let j = i;
+    while (j < un.length && un[j] == null) j++;
+    if (i > 0 && j < un.length && j - i <= maxGap) {
+      for (let k = i; k < j; k++) {
+        const a = un[i - 1] + ((un[j] - un[i - 1]) * (k - i + 1)) / (j - i + 1);
+        out[k] = { x: c.cx + c.r * Math.cos(a), y: c.cy + c.r * Math.sin(a) };
+      }
+    }
+    i = j;
+  }
+  return out;
+}
+
+/** Termine costante R del fit y = R + a·c + b·s ai minimi quadrati (rows: {c, s, y}). */
+function harmonicMean(rows) {
+  if (rows.length < 10) return mean(rows.map((r) => r.y));
+  const A = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], v = [0, 0, 0];
+  for (const r of rows) {
+    const x = [1, r.c, r.s];
+    for (let i = 0; i < 3; i++) { v[i] += x[i] * r.y; for (let j = 0; j < 3; j++) A[i][j] += x[i] * x[j]; }
+  }
+  const det = (m) => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+  const D = det(A);
+  if (Math.abs(D) < 1e-9) return mean(rows.map((r) => r.y));
+  return det(A.map((row, i) => [v[i], row[1], row[2]])) / D;
 }
 
 /** Riporta i punti nel piano della bici allungando l'asse compresso attorno al centro dell'ellisse. */

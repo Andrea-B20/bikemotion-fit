@@ -265,7 +265,15 @@ Per questo l'app:
   più lontano di L / (L − d), con L = lunghezza della pedivella e d = distanza adesivo–perno. Se d non è
   misurata con il righello la si stima proiettando i punti del piede sulla direzione della pedivella e
   facendone la media su giri interi: gli scostamenti costanti (suola, errori della posa) si annullano. Sul
-  ciclista sintetico l'errore è < 3 mm anche con i punti del piede spostati di 2 cm.
+  ciclista sintetico l'errore è < 3 mm anche con i punti del piede spostati di 2 cm. La proiezione vale
+  R + a·cos φ + b·sin φ: il fit ai minimi quadrati ricava R anche quando manca una parte del giro.
+- **Adesivo della pedivella coperto dalla scarpa**: intorno a ore 6 la pedivella punta verso l'alto, dentro la
+  sagoma della scarpa, e l'adesivo può sparire per un tratto. Riempire i buchi in linea retta faceva sembrare
+  il cerchio schiacciato, cioè uno sbieco di 14–21° che non c'era (ginocchio −1/−3°, sella −3/−8 mm). Ora
+  cerchio e sbieco si calcolano solo sui punti visti (bastano 7 settori di 30° su 12) e i fotogrammi mancanti
+  si ricostruiscono interpolando l'angolo lungo il cerchio. Le macchie molto più piccole del solito (adesivo
+  visto a metà mentre entra o esce da dietro la scarpa) vengono scartate. Sul sintetico, con l'adesivo coperto
+  fino a ±70° attorno a ore 6, sella e ginocchio restano invariati.
 - **Picco del ginocchio**: la massima estensione è il vertice di una parabola ai minimi quadrati sui
   fotogrammi a ±35° di pedivella dal minimo. Il minimo grezzo di una serie rumorosa è sempre troppo basso
   (con 14 mm di tremolio −1,4°, cioè sella da abbassare per errore); con la parabola l'errore scende a −0,5/−0,8°.

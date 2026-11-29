@@ -125,7 +125,7 @@ export function markerPlan(view, side = 'right') {
 }
 
 /** Stato del tracciamento degli adesivi tra fotogrammi consecutivi (uno per ripresa). */
-export function createMarkerTracker() { return { prev: {}, prev2: {}, jumps: 0 }; }
+export function createMarkerTracker() { return { prev: {}, prev2: {}, jumps: 0, areas: {}, partial: 0 }; }
 
 /**
  * Raffina i landmark di un frame con gli adesivi.
@@ -159,6 +159,14 @@ export function refineWithMarkers(img, k, lm, plan, target, tracker = null) {
     if (!f) f = findMarker(img, pose.x, pose.y, r, target, used);
     // salto incoerente con il moto precedente: probabilmente un altro oggetto dello stesso colore
     if (f && pred && Math.hypot(f.x - pred.x, f.y - pred.y) > r * 1.2) { tracker.jumps++; f = null; }
+    // adesivo visto a metà (sta entrando o uscendo da dietro la scarpa): il centro della macchia è spostato
+    // verso la parte visibile, quindi si scarta se è molto più piccolo del solito
+    if (f && tracker) {
+      const hist = (tracker.areas[m.key] ||= []);
+      const typical = hist.length >= 5 ? [...hist].sort((a, b) => a - b)[Math.floor(hist.length / 2)] : null;
+      if (typical && f.area < 0.5 * typical) { tracker.partial++; f = null; }
+      else { hist.push(f.area); if (hist.length > 40) hist.shift(); }
+    }
     if (!f) { if (tracker) { tracker.prev2[m.key] = null; tracker.prev[m.key] = null; } continue; }
     used.push(f);
     found[m.key] = { f, m };
