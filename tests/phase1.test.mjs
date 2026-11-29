@@ -103,9 +103,28 @@ for (const yaw of [8, 15]) {
   const L = analyzeSagittal(withCrank(base.frames), opts);
   const ok = combineReport({ side_right: R, side_left: L }, 'road_race', 'high');
   check('DX/SX coerenti: nessun avviso', ok.consistency.ok && !ok.actions.some((a) => a.area === 'Coerenza riprese'));
-  const L2 = { ...L, body: { ...L.body, thighMm: L.body.thighMm * 1.07 } };
+  const L2 = { ...L, body: { ...L.body, thighMm: L.body.thighMm * 1.12 } };
   const bad = combineReport({ side_right: R, side_left: L2 }, 'road_race', 'high');
-  check('DX/SX: coscia diversa del 7% segnalata', !bad.consistency.ok && bad.actions.some((a) => a.area === 'Coerenza riprese'), (bad.consistency.thighDiff * 100).toFixed(1) + '%');
+  check('DX/SX: gamba diversa del 6% segnalata', !bad.consistency.ok && bad.actions.some((a) => a.area === 'Coerenza riprese'), (bad.consistency.legDiff * 100).toFixed(1) + '%');
+}
+
+// --- regola della sella: verso il centro del range
+{
+  const fake = (knee, deltaMm, err) => ({
+    metrics: { kneeExt: { mean: knee }, kneeBDC: {}, kneeMax: { mean: 110 }, hipMin: { mean: 55 }, torso: { mean: 40 }, shoulder: { mean: 90 }, elbowFlex: { mean: 20 }, ankleROM: {}, toeDownBDC: {}, kops: {}, hipVert: {}, cadence: { mean: 88 } },
+    saddle: { deltaMm, rangeMm: [deltaMm - 12, deltaMm + 12], mmPerDeg: 2.4 }, mmPerPx: 1, crankBased: true, markerCoverage: err === 3 ? 1 : 0, body: { thighMm: 440, shankMm: 440 }, quality: {},
+  });
+  const both = (k, d, e) => combineReport({ side_right: fake(k, d, e), side_left: fake(k, d, e) }, 'road_race', 'high');
+  const a = both(31.5, 8, 3);
+  check('con adesivi, nel range ma vicino al limite: proposta per centrare', a.saddle.move === 8 && a.actions.find((x) => x.area === 'Altezza sella').level === 'consider');
+  const b = both(28.5, 15, 3);
+  check('con adesivi, fuori range entro il margine: si va comunque verso il centro', b.saddle.move === 15 && /prima \+10 mm/.test(b.actions.find((x) => x.area === 'Altezza sella').text));
+  const c = both(27, 19, 7);
+  check('senza adesivi, fuori range entro il margine: modifica prudente al 60%', c.saddle.move === Math.round(0.6 * 19), String(c.saddle.move));
+  const d = both(35, 1, 3);
+  check('al centro: nessuna modifica', d.saddle.move === 0 && d.actions.find((x) => x.area === 'Altezza sella').level === 'ok');
+  const e = both(20, 36, 3);
+  check('fuori range certo: azione verso il centro', e.saddle.move === 36 && e.actions.find((x) => x.area === 'Altezza sella').level === 'action');
 }
 
 // --- scala frontale dalla tibia

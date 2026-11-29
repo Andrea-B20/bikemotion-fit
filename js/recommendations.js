@@ -159,7 +159,7 @@ function sagittalAdvice(res, prof, kt, items, profileKey, rel, saddleUnc) {
       txt += ` Modello a due segmenti: ${sd.deltaMm > 0 ? 'alzare' : 'abbassare'} di circa ${Math.abs(sd.deltaMm).toFixed(0)} mm lungo il piantone (intervallo utile ${rangeText(sd.rangeMm)}).`;
     }
     if (Number.isFinite(saddleUnc)) txt += ` Margine della stima: ±${saddleUnc.toFixed(0)} mm (${rel.label.toLowerCase()}).`;
-    if (knee.certain) txt += ' Procedere a passi di 3–5 mm e ripetere la ripresa.';
+    if (knee.certain) txt += ' Se la modifica supera 10 mm, fare prima 10 mm e ripetere la ripresa.';
     else txt += ` La differenza dal range è però più piccola dell'errore di misura (±${knee.err}°): non è certo che la sella vada modificata. ${rel.key === 'markers' ? 'Ripeti la ripresa per conferma' : 'Ripeti la ripresa con gli adesivi'} oppure prova una modifica di soli 3 mm e valuta le sensazioni.`;
     if (high && toe > 25 && rel.key === 'markers') txt += ` La punta del piede scende molto a ore 6 (${f0(toe)}°): tipica compensazione di una sella alta.`;
     out.push({ priority: 1, area: 'Altezza sella', level: knee.certain ? 'action' : 'consider', text: txt });

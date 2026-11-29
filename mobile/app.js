@@ -573,9 +573,13 @@ function renderReport(rep) {
   if (s && Number.isFinite(s.suggested)) {
     const inRange = s.common && s.common[0] <= 0 && s.common[1] >= 0;
     const unsure = !inRange && s.certain === false;
-    const dir = inRange ? 'altezza sella corretta' : `${unsure ? 'da verificare: forse ' : ''}${s.suggested > 0 ? 'alza la sella' : 'abbassa la sella'}`;
+    // modifica da fare adesso (sessioni salvate prima di questa versione: valore suggerito)
+    const mv = Number.isFinite(s.move) ? s.move : s.suggested;
+    const dir = inRange
+      ? `altezza sella corretta${mv ? ` · per centrarla ${sg(mv)} mm` : ''}`
+      : mv ? `${unsure ? 'probabilmente ' : ''}${mv > 0 ? 'alza la sella' : 'abbassa la sella'}${Math.abs(mv) > 10 ? ' (prima 10 mm, poi rifai le riprese)' : ''}` : 'da verificare con gli adesivi';
     $('saddle-card').innerHTML = `<small class="muted">Altezza sella</small>
-      <div class="big" style="color:${inRange ? 'var(--ok)' : unsure ? 'var(--warn)' : 'var(--accent-2)'}">${inRange ? '✓' : sg(s.suggested) + ' mm'}</div>
+      <div class="big" style="color:${inRange ? 'var(--ok)' : unsure ? 'var(--warn)' : 'var(--accent-2)'}">${inRange ? '✓' : mv ? sg(mv) + ' mm' : '?'}</div>
       <div>${dir}${s.unc ? ` <span class="muted">· margine ±${s.unc.toFixed(0)} mm</span>` : ''}</div>
       <div class="sides">${Object.entries(rep.knee).map(([k, v]) => `<span>${TAG[k]}: ginocchio ${f(v, 1)}°${Number.isFinite(s.perSide?.[k]) ? `, ${sg(s.perSide[k])} mm` : ''}</span>`).join('')}</div>`;
     $('saddle-card').hidden = false;
@@ -691,7 +695,7 @@ $('pdf-btn').addEventListener('click', async () => {
 
 function reportText(rep) {
   const lines = [`BikeMotion Fit – ${new Date(rep.date).toLocaleString('it-IT')}`, `Disciplina: ${PROFILES[rep.profile]?.label}`];
-  if (rep.saddle && Number.isFinite(rep.saddle.suggested)) lines.push(`Sella: ${sg(rep.saddle.suggested)} mm${rep.saddle.unc ? ` (margine ±${rep.saddle.unc.toFixed(0)} mm)` : ''}`);
+  if (rep.saddle && Number.isFinite(rep.saddle.suggested)) lines.push(`Sella: ${sg(Number.isFinite(rep.saddle.move) ? rep.saddle.move : rep.saddle.suggested)} mm${rep.saddle.unc ? ` (margine ±${rep.saddle.unc.toFixed(0)} mm)` : ''}`);
   const rels = Object.values(rep.views).map((v) => v.reliability).filter(Boolean);
   if (rels.length) lines.push(`Affidabilità: ${[...new Set(rels.map((r) => r.label.toLowerCase()))].join(', ')}`);
   for (const [k, v] of Object.entries(rep.knee || {})) lines.push(`${TAG[k]}: ginocchio ${f(v, 1)}°`);

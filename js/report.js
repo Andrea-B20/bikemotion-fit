@@ -43,22 +43,22 @@ export function combineReport(views, profileKey, intensity) {
   const saddleCertain = sides.some((k) => kneeItem(k).status !== 'ok' && kneeItem(k).certain);
   if (saddle) { saddle.unc = saddleUnc || null; saddle.certain = saddleCertain; }
 
-  // coerenza tra le due riprese laterali: coscia e gamba in mm (scala dalla pedivella di ciascuna ripresa)
-  // devono coincidere; se no, una delle due è in prospettiva o con punti sbagliati
+  // coerenza tra le due riprese laterali: la lunghezza della gamba (coscia + tibia, in mm con la scala della
+  // pedivella di ciascuna ripresa) deve coincidere. Si usa la somma perché un punto del ginocchio spostato
+  // allunga un segmento e accorcia l'altro. Soglie = 95° percentile delle differenze tra due riprese buone
+  // dello stesso ciclista nello studio in simulazione (tools/reliability-study.mjs): ≈ 5% di falsi allarmi.
+  // Il controllo scopre solo errori grossolani (punti molto sbagliati, pedivella diversa tra i lati), non lo sbieco.
   let consistency = null;
   if (sides.length === 2) {
-    const len = (k) => ({ thigh: views[k].body?.thighMm, shank: views[k].body?.shankMm });
-    const R = len('side_right'), L = len('side_left');
-    const rd = (a, b) => (Number.isFinite(a) && Number.isFinite(b) ? Math.abs(a - b) / ((a + b) / 2) : null);
-    const dThigh = rd(R.thigh, L.thigh), dShank = rd(R.shank, L.shank);
-    const worst = Math.max(dThigh ?? 0, dShank ?? 0);
-    const precise = sides.every((k) => rel[k].key === 'markers');
-    const thr = precise ? 0.03 : 0.06;
-    if (dThigh != null || dShank != null) {
-      consistency = { thighDiff: dThigh, shankDiff: dShank, threshold: thr, ok: worst <= thr };
+    const legOf = (k) => (views[k].body?.thighMm ?? NaN) + (views[k].body?.shankMm ?? NaN);
+    const R = legOf('side_right'), L = legOf('side_left');
+    if (Number.isFinite(R) && Number.isFinite(L)) {
+      const diff = Math.abs(R - L) / ((R + L) / 2);
+      const precise = sides.every((k) => rel[k].key === 'markers');
+      const thr = precise ? 0.045 : 0.08;
+      consistency = { legDiff: diff, threshold: thr, ok: diff <= thr };
       if (!consistency.ok) {
-        const seg = (dThigh ?? 0) >= (dShank ?? 0) ? ['coscia', R.thigh, L.thigh] : ['gamba', R.shank, L.shank];
-        actions.push({ priority: 2, area: 'Coerenza riprese', level: 'consider', views: ['DX', 'SX'], text: `Le due riprese laterali non sono coerenti: la ${seg[0]} misura ${fmt(seg[1])} mm a destra e ${fmt(seg[2])} mm a sinistra (${(worst * 100).toFixed(0)}% di differenza, ammesso ${(thr * 100).toFixed(0)}%). Una delle due è probabilmente di sbieco o con punti stimati male: le differenze tra le gambe non sono attendibili. Rifai la ripresa con l'avviso di qualità.` });
+        actions.push({ priority: 2, area: 'Coerenza riprese', level: 'consider', views: ['DX', 'SX'], text: `Le due riprese laterali non sono coerenti: la gamba misura ${fmt(R)} mm a destra e ${fmt(L)} mm a sinistra (${(diff * 100).toFixed(0)}% di differenza, ammesso ${(thr * 100).toFixed(1).replace('.0', '')}%). In una delle due i punti sono stimati male o la lunghezza della pedivella è diversa: le differenze tra le gambe non sono attendibili. Rifai la ripresa con l'avviso di qualità.` });
       }
     }
   }
@@ -82,15 +82,38 @@ export function combineReport(views, profileKey, intensity) {
   if (saddle) {
     const s = saddle.suggested;
     const inRange = saddle.common && saddle.common[0] <= 0 && saddle.common[1] >= 0;
-    if (inRange) {
-      actions.push({ priority: 1, area: 'Altezza sella', level: 'ok', views: sides.map((k) => tag[k]), text: `Altezza sella corretta per entrambe le gambe (ginocchio ${sides.map((k) => `${tag[k]} ${fmt(knee[k], 1)}°`).join(', ')}).` });
+    // misura abbastanza precisa (adesivi, ginocchio ±5° o meglio): si può puntare al centro del range anche
+    // quando lo scostamento è dentro il margine. Dopo la modifica il valore vero sta in 35 ± errore, cioè
+    // ancora dentro 30–40° se l'errore è al massimo 5°; senza adesivi (±7°) potrebbe uscire dall'altra parte.
+    const precise = sides.every((k) => rel[k].err.knee <= 5);
+    const view = sides.map((k) => tag[k]);
+    const step = (mm) => (Math.abs(mm) > 10 ? ` La modifica è grande: fai prima ${mm > 0 ? '+' : '−'}10 mm, rifai le riprese e segui il nuovo valore.` : ' Poi rifai le riprese per verificare.');
+    const kneeTxt = sides.map((k) => `${tag[k]} ${fmt(knee[k], 1)}°`).join(', ');
+    saddle.move = 0; // modifica da fare adesso (mm, + = alzare); 0 = lasciare così
+    // senza adesivi la misura è meno precisa: si propone il 60% della stima verso il centro. Nello studio in
+    // simulazione porta nel range ≈ 8 ciclisti su 10 (contro ≈ 5 su 10 fermandosi) e ne spinge fuori ≈ 3%,
+    // anche ipotizzando un errore di MediaPipe di ±3° comune a tutti.
+    const prudent = Math.round(0.6 * s);
+    if (inRange && precise && Math.abs(s) >= 5) {
+      saddle.move = s;
+      actions.push({ priority: 1, area: 'Altezza sella', level: 'consider', views: view, text: `Altezza sella nel range per entrambe le gambe (ginocchio ${kneeTxt}), ma vicina al limite: per centrarla ${s > 0 ? 'alza' : 'abbassa'} di circa ${Math.abs(s).toFixed(0)} mm. Con la misura precisa degli adesivi è una modifica sicura e lascia margine a stanchezza e variazioni di giornata.${step(s)}` });
+    } else if (inRange && !precise && Math.abs(prudent) >= 3) {
+      saddle.move = prudent;
+      actions.push({ priority: 1, area: 'Altezza sella', level: 'ok', views: view, text: `Altezza sella nel range (ginocchio ${kneeTxt}). Facoltativo: per avvicinarti al centro ${prudent > 0 ? 'alza' : 'abbassa'} di ${Math.abs(prudent)} mm (modifica prudente, misura senza adesivi).` });
+    } else if (inRange) {
+      actions.push({ priority: 1, area: 'Altezza sella', level: 'ok', views: view, text: `Altezza sella corretta per entrambe le gambe (ginocchio ${kneeTxt}).` });
+    } else if (!saddleCertain && precise) {
+      saddle.move = s;
+      actions.push({ priority: 1, area: 'Altezza sella', level: 'consider', views: view, text: `La sella sembra da ${s > 0 ? 'alzare' : 'abbassare'}: lo scostamento dal range è entro il margine di errore (±${saddleUnc.toFixed(0)} mm), ma portarla verso il centro è comunque sicuro. ${s > 0 ? 'Alza' : 'Abbassa'} di circa ${Math.abs(s).toFixed(0)} mm.${step(s)}` });
     } else if (!saddleCertain) {
-      actions.push({ priority: 1, area: 'Altezza sella', level: 'consider', views: sides.map((k) => tag[k]), text: `La sella risulta da ${s > 0 ? 'alzare' : 'abbassare'} di circa ${Math.abs(s).toFixed(0)} mm, ma lo scostamento dal range è entro il margine di errore della misura (±${saddleUnc.toFixed(0)} mm): la modifica non è certa. ${Object.values(rel).some((r) => r.key !== 'markers') ? 'Ripeti le riprese laterali con gli adesivi' : 'Ripeti le riprese'} oppure prova un passo di 3 mm e valuta le sensazioni.` });
+      saddle.move = Math.abs(prudent) >= 3 ? prudent : 0;
+      actions.push({ priority: 1, area: 'Altezza sella', level: 'consider', views: view, text: `La sella risulta da ${s > 0 ? 'alzare' : 'abbassare'} di circa ${Math.abs(s).toFixed(0)} mm, ma lo scostamento dal range è entro il margine di errore della misura (±${saddleUnc.toFixed(0)} mm). Modifica prudente: ${s > 0 ? 'alza' : 'abbassa'} di ${Math.abs(prudent)} mm (60% della stima).${step(prudent)} Per una regolazione fine ${Object.values(rel).some((r) => r.key !== 'markers') ? 'usa gli adesivi' : 'ripeti le riprese'}.` });
     } else {
+      saddle.move = saddle.common ? s : saddle.average;
       const txt = saddle.common
-        ? `${s > 0 ? 'Alza' : 'Abbassa'} la sella di circa ${Math.abs(s).toFixed(0)} mm (almeno ${Math.abs(saddle.minimal).toFixed(0)} mm per entrare nel range; intervallo valido per entrambe le gambe: ${sg(saddle.common[0])} / ${sg(saddle.common[1])} mm).`
+        ? `${s > 0 ? 'Alza' : 'Abbassa'} la sella di circa ${Math.abs(s).toFixed(0)} mm, verso il centro del range (almeno ${Math.abs(saddle.minimal).toFixed(0)} mm per entrarci; intervallo valido per entrambe le gambe: ${sg(saddle.common[0])} / ${sg(saddle.common[1])} mm).`
         : `${saddle.average > 0 ? 'Alza' : 'Abbassa'} la sella di circa ${Math.abs(saddle.average).toFixed(0)} mm (media dei due lati). Non esiste un'altezza che porti entrambe le gambe nel range: vedi asimmetria.`;
-      actions.push({ priority: 1, area: 'Altezza sella', level: 'action', views: sides.map((k) => tag[k]), text: `${txt}${saddleUnc ? ` Margine della stima: ±${saddleUnc.toFixed(0)} mm.` : ''} Procedi a passi di 3–5 mm e rifai la ripresa.` });
+      actions.push({ priority: 1, area: 'Altezza sella', level: 'action', views: view, text: `${txt}${saddleUnc ? ` Margine della stima: ±${saddleUnc.toFixed(0)} mm.` : ''}${step(saddle.move)}` });
     }
   }
 

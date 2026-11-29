@@ -1,5 +1,5 @@
 // Service worker: mette in cache l'app e le librerie per l'uso senza rete dopo il primo avvio.
-const CACHE = 'bikemotion-v5';
+const CACHE = 'bikemotion-v6';
 const SHELL = ['./', './index.html', './app.css', './app.js', './icon.svg', './manifest.webmanifest', './sessions.js',
   '../js/pose.js', '../js/guide.js', '../js/markers.js', '../js/videoproc.js', '../js/analysis.js',
   '../js/recommendations.js', '../js/report.js', '../js/draw.js', '../js/geometry.js', '../js/reliability.js', '../js/tutorial.js'];

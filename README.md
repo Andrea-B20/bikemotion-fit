@@ -37,6 +37,9 @@ Controlli automatici sulla ripresa: correzione dello **sbieco** dal percorso del
 **mosso** misurato dalla forma degli adesivi, adesivi **seguiti nel tempo**, **coerenza** tra lato destro e
 sinistro, vista frontale in **mm** con la scala presa dalla tibia (dettagli in `docs/`, sezione 7).
 
+**Affidabilità:** studio in simulazione su ciclisti virtuali in [`docs/STUDIO_AFFIDABILITA.md`](docs/STUDIO_AFFIDABILITA.md)
+(`node tools/reliability-study.mjs`).
+
 Include anche una **livella** per mettere la bici in bolla e misurare l'inclinazione della sella, e un
 **video tutorial** (2 minuti e mezzo) su come posizionare gli adesivi, con voce narrante opzionale.
 
@@ -110,6 +113,7 @@ esportazione JSON/CSV, report stampabile, calcolatore delle misure di partenza (
 | `js/videoproc.js` | Elaborazione dei video registrati |
 | `mobile/sessions.js` | Sessioni salvate (IndexedDB), confronto prima/dopo, report PDF |
 | `mobile/` | App per telefono (PWA): interfaccia, manifest, service worker, icone |
+| `tools/reliability-study.mjs` | Studio di affidabilità in simulazione (ciclisti virtuali) |
 | `tools/serve_https.py` | Server HTTPS locale per provare l'app sul telefono |
 | `tests/` | Test numerici con un ciclista sintetico di geometria nota |
 

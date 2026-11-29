@@ -97,7 +97,8 @@ export function compareSessions(a, b) {
     const thr = Number.isFinite(ia.err) && Number.isFinite(ib.err) ? Math.hypot(ia.err, ib.err) : null;
     rows.push({ ...c, unit: ib.unit, a: ia.value, b: ib.value, delta, thr, real: thr == null ? null : Math.abs(delta) > thr, range: ib.range, statusA: ia.status, statusB: ib.status });
   }
-  const sa = a.saddle?.suggested, sb = b.saddle?.suggested;
+  const sv = (x) => (Number.isFinite(x?.move) ? x.move : x?.suggested);
+  const sa = sv(a.saddle), sb = sv(b.saddle);
   const saddle = Number.isFinite(sa) && Number.isFinite(sb) ? { a: sa, b: sb } : null;
   return { rows, saddle };
 }
@@ -146,7 +147,10 @@ export async function buildPdf(rep, { profileLabel, tag, charts = {} }) {
   if (s && Number.isFinite(s.suggested)) {
     const inRange = s.common && s.common[0] <= 0 && s.common[1] >= 0;
     para('Altezza sella', { size: 12, style: 'bold', gap: 0.5 });
-    para(inRange ? 'Corretta per entrambe le gambe.' : `${s.certain === false ? 'Da verificare: forse ' : ''}${s.suggested > 0 ? (s.certain === false ? 'alzare' : 'Alzare') : (s.certain === false ? 'abbassare' : 'Abbassare')} di circa ${Math.abs(s.suggested).toFixed(0)} mm${s.unc ? ` (margine ±${s.unc.toFixed(0)} mm)` : ''}.`, { gap: 0.5 });
+    const mv = Number.isFinite(s.move) ? s.move : s.suggested;
+    para(inRange
+      ? `Corretta per entrambe le gambe.${mv ? ` Per centrarla: ${sg(mv)} mm.` : ''}`
+      : mv ? `${s.certain === false ? 'Probabilmente da ' : ''}${mv > 0 ? (s.certain === false ? 'alzare' : 'Alzare') : (s.certain === false ? 'abbassare' : 'Abbassare')} di ${Math.abs(mv).toFixed(0)} mm${Math.abs(mv) > 10 ? ' (prima 10 mm, poi rifare le riprese)' : ''}${s.unc ? ` (margine ±${s.unc.toFixed(0)} mm)` : ''}.` : 'Da verificare con gli adesivi.', { gap: 0.5 });
     para(Object.entries(rep.knee || {}).map(([k, v]) => `${tag[k]}: ginocchio ${f(v, 1)}°${Number.isFinite(s.perSide?.[k]) ? `, ${sg(s.perSide[k])} mm` : ''}`).join(' · '), { size: 9, color: [90, 96, 110], gap: 4 });
   }
 
