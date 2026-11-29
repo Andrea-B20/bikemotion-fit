@@ -34,6 +34,12 @@ Versione per smartphone (web app installabile, iPhone e Android) con **riprese g
 
 Include anche una **livella** per mettere la bici in bolla e misurare l'inclinazione della sella.
 
+**Con o senza adesivi.** Si può scegliere di non usare gli adesivi: l'analisi resta disponibile ma è meno
+precisa (ginocchio ±5–9° invece di ±2–3°, altezza sella ±12–20 mm invece di ±5–8 mm; caviglia e piede poco
+affidabili). Ogni parametro del report riporta la propria incertezza e i valori fuori range ma entro il
+margine di errore vengono segnalati come "da verificare" invece che come modifiche da fare. Dettagli e fonti
+in `docs/RICERCA_MESSA_IN_SELLA.md`.
+
 ### Provarla sul telefono
 
 La fotocamera nel browser richiede HTTPS. Dal computer (telefono sulla stessa rete Wi-Fi):
@@ -85,6 +91,7 @@ esportazione JSON/CSV, report stampabile, calcolatore delle misure di partenza (
 | `js/guide.js` | Guida live alla ripresa (inquadratura, lato, perpendicolarità, livella, luce, cadenza) |
 | `js/markers.js` | Rilevamento degli adesivi colorati vicino ai punti stimati |
 | `js/report.js` | Report combinato delle tre riprese |
+| `js/reliability.js` | Incertezza delle misure con e senza adesivi |
 | `js/videoproc.js` | Elaborazione dei video registrati |
 | `mobile/` | App per telefono (PWA): interfaccia, manifest, service worker, icone |
 | `tools/serve_https.py` | Server HTTPS locale per provare l'app sul telefono |

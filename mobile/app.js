@@ -6,6 +6,7 @@ import { processVideo, loadBlob, snapshot } from '../js/videoproc.js';
 import { analyzeSagittal, analyzeFrontal } from '../js/analysis.js';
 import { PROFILES, KNEE_TARGET } from '../js/recommendations.js';
 import { combineReport } from '../js/report.js';
+import { MODE_INFO } from '../js/reliability.js';
 import { drawRawPose, drawSagittal, drawFrontal, lineChart, pathChart, COLORS } from '../js/draw.js';
 
 const $ = (id) => document.getElementById(id);
@@ -39,17 +40,40 @@ function toast(msg, ms = 2600) {
 // ------------------------------------------------------------------ impostazioni
 for (const [k, p] of Object.entries(PROFILES)) $('profile').add(new Option(p.label, k));
 $('profile').value = 'road_race';
+// scelta della modalità: con o senza adesivi (con il confronto di affidabilità)
+const modes = $('mode-cards');
+modes.innerHTML = ['markers', 'markerless'].map((m) => `<button class="mode${m === 'markerless' ? ' active' : ''}" data-mode="${m}">
+  <div class="hd"><b>${MODE_INFO[m].title}</b><span>${MODE_INFO[m].badge}</span></div>
+  <ul>${MODE_INFO[m].points.map((p) => `<li>${p}</li>`).join('')}</ul></button>`).join('');
+modes.querySelector('[data-mode=markers]').after($('marker-color')); // i colori stanno sotto la scheda "Con adesivi"
 const sw = $('marker-mode');
 for (const [k, p] of Object.entries(MARKER_PRESETS)) {
   const b = document.createElement('button');
   b.dataset.m = k; b.innerHTML = `<i style="background:${p.swatch}"></i>${p.label}`;
   sw.appendChild(b);
 }
-sw.addEventListener('click', (e) => {
-  const b = e.target.closest('button'); if (!b) return;
-  S.marker = b.dataset.m;
-  sw.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x === b));
-  S.markerTarget = S.marker === 'none' ? null : makeTarget({ h: MARKER_PRESETS[S.marker].h });
+function setMarker(m) {
+  S.marker = m;
+  sw.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x.dataset.m === m));
+  S.markerTarget = m === 'none' ? null : makeTarget({ h: MARKER_PRESETS[m].h });
+}
+modes.addEventListener('click', (e) => {
+  const b = e.target.closest('.mode'); if (!b) return;
+  modes.querySelectorAll('.mode').forEach((x) => x.classList.toggle('active', x === b));
+  const withMarkers = b.dataset.mode === 'markers';
+  $('marker-color').hidden = !withMarkers;
+  setMarker(withMarkers ? (S.marker !== 'none' ? S.marker : 'green') : 'none');
+});
+sw.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setMarker(b.dataset.m); });
+
+// nota nella preparazione in base alla modalità scelta
+document.querySelector('#s-setup [data-go=s-prep]').addEventListener('click', () => {
+  const on = S.marker !== 'none';
+  $('prep-markers-tag').textContent = on ? 'da fare' : 'facoltativo';
+  $('prep-markers').open = on;
+  $('prep-mode-note').innerHTML = on
+    ? `<b>Modalità con adesivi (${MARKER_PRESETS[S.marker].label.toLowerCase()}).</b> Applicali prima di iniziare: durante le riprese l'app ti dirà quanti ne vede. Se ne trova pochi, il report userà automaticamente i margini di errore più ampi.`
+    : '<b>Modalità senza adesivi.</b> Puoi saltare la sezione degli adesivi. Precisione attesa: ginocchio ±5–9°, altezza sella ±12–20 mm; caviglia e piede poco affidabili. Abbigliamento aderente, luce e ripresa perpendicolare diventano ancora più importanti.';
 });
 const settings = () => ({
   profile: $('profile').value, intensity: $('intensity').value, crank: +$('crank').value || 172.5,
@@ -501,7 +525,8 @@ function buildReport() {
     date: Date.now(), profile: st.profile, intensity: st.intensity, crank: st.crank,
     saddle: rep.saddle, knee: rep.knee, summary: rep.summary, actions: rep.actions,
     views: Object.fromEntries(Object.entries(views).map(([k, r]) => [k, {
-      items: rep.evaluations[k].items.map(({ key, label, unit, value, sd, range, status, evidence, hint }) => ({ key, label, unit, value, sd, range, status, evidence, hint })),
+      items: rep.evaluations[k].items.map(({ key, label, unit, value, sd, range, status, evidence, hint, err, certain }) => ({ key, label, unit, value, sd, range, status, evidence, hint, err, certain })),
+      reliability: (({ key, label, level, summary, coverage, err }) => ({ key, label, level, summary, coverage, kneeErr: err.knee }))(rep.reliability[k]),
       warnings: r.quality.warnings,
       snaps: r.snaps,
       result: r,
@@ -522,13 +547,15 @@ function renderReport(rep) {
   const nViews = Object.keys(rep.views).length;
   $('summary').innerHTML = `<div><b>${nViews}</b><small>riprese</small></div><div><b style="color:var(--ok)">${rep.summary.ok}</b><small>nel range</small></div><div><b style="color:var(--accent-2)">${rep.summary.toDo}</b><small>da regolare</small></div>`;
 
+  renderReliability(rep);
   const s = rep.saddle;
   if (s && Number.isFinite(s.suggested)) {
     const inRange = s.common && s.common[0] <= 0 && s.common[1] >= 0;
-    const dir = inRange ? 'altezza sella corretta' : s.suggested > 0 ? 'alza la sella' : 'abbassa la sella';
+    const unsure = !inRange && s.certain === false;
+    const dir = inRange ? 'altezza sella corretta' : `${unsure ? 'da verificare: forse ' : ''}${s.suggested > 0 ? 'alza la sella' : 'abbassa la sella'}`;
     $('saddle-card').innerHTML = `<small class="muted">Altezza sella</small>
-      <div class="big" style="color:${inRange ? 'var(--ok)' : 'var(--accent-2)'}">${inRange ? '✓' : sg(s.suggested) + ' mm'}</div>
-      <div>${dir}</div>
+      <div class="big" style="color:${inRange ? 'var(--ok)' : unsure ? 'var(--warn)' : 'var(--accent-2)'}">${inRange ? '✓' : sg(s.suggested) + ' mm'}</div>
+      <div>${dir}${s.unc ? ` <span class="muted">· margine ±${s.unc.toFixed(0)} mm</span>` : ''}</div>
       <div class="sides">${Object.entries(rep.knee).map(([k, v]) => `<span>${TAG[k]}: ginocchio ${f(v, 1)}°${Number.isFinite(s.perSide?.[k]) ? `, ${sg(s.perSide[k])} mm` : ''}</span>`).join('')}</div>`;
     $('saddle-card').hidden = false;
   } else $('saddle-card').hidden = true;
@@ -545,13 +572,27 @@ function renderReport(rep) {
   if (keys.length) renderView(rep, keys[0]);
 }
 
+function renderReliability(rep) {
+  const vs = Object.entries(rep.views).filter(([, v]) => v.reliability);
+  const el = $('reliab-card');
+  if (!vs.length) { el.hidden = true; return; }
+  el.hidden = false;
+  const rank = { alta: 0, 'media-alta': 1, media: 2 };
+  const worst = vs.map(([, v]) => v.reliability).sort((a, b) => rank[b.level] - rank[a.level])[0];
+  const anyNoMarkers = vs.some(([, v]) => v.reliability.key !== 'markers');
+  el.innerHTML = `<h3>Affidabilità delle misure <span class="lvl ${worst.level}">${worst.level}</span></h3>
+    ${vs.map(([k, v]) => `<div class="row"><span>${TAG[k]}</span><span>${v.reliability.label}${v.reliability.coverage ? ` · adesivi visti ${Math.round(v.reliability.coverage * 100)}%` : ''} · ginocchio ±${v.reliability.kneeErr}°</span></div>`).join('')}
+    <p class="muted">${worst.summary}</p>
+    ${anyNoMarkers ? '<p>I valori fuori range ma entro il margine di errore sono indicati come <b>incerti</b> e le relative modifiche come "da verificare". Per misure più precise ripeti le riprese con gli adesivi.</p>' : ''}`;
+}
+
 function renderView(rep, k) {
   const vw = rep.views[k];
   const el = $('view-detail');
   const warn = (vw.warnings || []).filter((w) => w.level === 'warn').map((w) => `<div class="warnbox">${esc(w.text)}</div>`).join('');
   const items = vw.items.map((it) => `<div class="metric">
       <span class="name">${esc(it.label)}</span><span class="val">${f(it.value, it.unit === 'mm' || it.unit === 'rpm' ? 0 : 1)}<small> ${it.unit}${it.sd ? ` ±${f(it.sd, 1)}` : ''}</small></span>
-      <span class="sub">${it.range ? `obiettivo ${it.range[0]}–${it.range[1]} ${it.unit} · ` : ''}evidenza ${it.evidence}</span><span class="badge ${it.status}">${STATUS[it.status]}</span>
+      <span class="sub">${it.range ? `obiettivo ${it.range[0]}–${it.range[1]} ${it.unit} · ` : ''}${it.err != null ? `incertezza ±${it.err} ${it.unit} · ` : ''}evidenza ${it.evidence}</span><span class="badge ${it.certain === false && it.status !== 'ok' ? 'uncertain' : it.status}">${STATUS[it.status]}${it.certain === false && it.status !== 'ok' ? ' (incerto)' : ''}</span>
     </div>`).join('');
   const snaps = (vw.snaps || []).map((s) => `<figure><img src="${s.src}" alt="${esc(s.caption)}"><figcaption>${esc(s.caption)}</figcaption></figure>`).join('');
   el.innerHTML = `${warn}<div class="chartbox"><h4>${k === 'front' ? 'Traiettoria delle ginocchia' : 'Flessione del ginocchio nel giro di pedivella'}</h4><canvas id="vchart"></canvas></div>${items}<div class="snaps">${snaps}</div>`;
@@ -576,7 +617,7 @@ function renderView(rep, k) {
 // ------------------------------------------------------------------ salvataggio, condivisione, esportazione
 function loadSessions() { try { return JSON.parse(localStorage.getItem(STORE) || '[]'); } catch { return []; } }
 function saveSessions(list) { try { localStorage.setItem(STORE, JSON.stringify(list)); return true; } catch { return false; } }
-const leanReport = (rep) => ({ ...rep, views: Object.fromEntries(Object.entries(rep.views).map(([k, v]) => [k, { items: v.items, warnings: v.warnings }])) });
+const leanReport = (rep) => ({ ...rep, views: Object.fromEntries(Object.entries(rep.views).map(([k, v]) => [k, { items: v.items, warnings: v.warnings, reliability: v.reliability }])) });
 
 $('save-btn').addEventListener('click', () => {
   if (!S.report) return;
@@ -588,7 +629,9 @@ $('save-btn').addEventListener('click', () => {
 
 function reportText(rep) {
   const lines = [`BikeMotion Fit – ${new Date(rep.date).toLocaleString('it-IT')}`, `Disciplina: ${PROFILES[rep.profile]?.label}`];
-  if (rep.saddle && Number.isFinite(rep.saddle.suggested)) lines.push(`Sella: ${sg(rep.saddle.suggested)} mm`);
+  if (rep.saddle && Number.isFinite(rep.saddle.suggested)) lines.push(`Sella: ${sg(rep.saddle.suggested)} mm${rep.saddle.unc ? ` (margine ±${rep.saddle.unc.toFixed(0)} mm)` : ''}`);
+  const rels = Object.values(rep.views).map((v) => v.reliability).filter(Boolean);
+  if (rels.length) lines.push(`Affidabilità: ${[...new Set(rels.map((r) => r.label.toLowerCase()))].join(', ')}`);
   for (const [k, v] of Object.entries(rep.knee || {})) lines.push(`${TAG[k]}: ginocchio ${f(v, 1)}°`);
   lines.push('', 'Cosa fare:');
   rep.actions.forEach((a, i) => lines.push(`${i + 1}. [${a.area}] ${a.text}`));

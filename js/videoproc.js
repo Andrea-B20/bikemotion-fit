@@ -49,14 +49,15 @@ export async function processVideo(v, pose, opts = {}) {
     if (t > end) break;
     await seekVideo(v, t);
     let lm = pose.detect(v, v.videoWidth, v.videoHeight, (t - start) * 1000);
-    let extra = null;
+    let extra = null, mk = null;
     if (lm && sctx) {
       sctx.drawImage(v, 0, 0, small.width, small.height);
       const img = sctx.getImageData(0, 0, small.width, small.height);
       const r = refineWithMarkers(img, k, lm, opts.markers.plan, opts.markers.target);
       lm = r.lm; extra = r.extra;
+      mk = { hits: r.hits, expected: opts.markers.plan.length };
     }
-    frames.push({ t, lm, extra });
+    frames.push({ t, lm, extra, mk });
     if (i % 4 === 0) opts.onProgress?.(i / total, i, total, lm);
   }
   return frames;

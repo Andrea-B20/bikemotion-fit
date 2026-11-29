@@ -1,4 +1,5 @@
 // Profili di disciplina, range di riferimento e generazione delle raccomandazioni.
+import { reliabilityOf, errFor } from './reliability.js';
 // Ogni range riporta il livello di evidenza (vedi docs/RICERCA_MESSA_IN_SELLA.md).
 
 export const KNEE_TARGET = {
@@ -42,8 +43,32 @@ function status(v, range) {
 const f0 = (v) => (Number.isFinite(v) ? v.toFixed(0) : '–');
 const f1 = (v) => (Number.isFinite(v) ? v.toFixed(1) : '–');
 
+/** Stato rispetto al range e certezza rispetto all'incertezza di misura. */
+function applyCertainty(items, rel) {
+  for (const it of items) {
+    it.status = it.range ? status(it.value, it.range) : 'info';
+    it.err = errFor(rel, it.key, it.unit);
+    it.certain = true;
+    if (it.err != null && Number.isFinite(it.value) && it.range) {
+      if (it.status === 'low') it.certain = it.value < it.range[0] - it.err;
+      if (it.status === 'high') it.certain = it.value > it.range[1] + it.err;
+      if (it.status === 'ok') it.certain = it.value - it.err >= it.range[0] && it.value + it.err <= it.range[1];
+    }
+  }
+}
+
+/** Le azioni basate su valori fuori range ma entro il margine di errore diventano "da verificare". */
+function downgradeUncertain(recs, items, rel) {
+  return recs.map((r) => {
+    if (!r.metric || r.level !== 'action') return r;
+    const it = items.find((i) => i.key === r.metric);
+    if (!it || it.certain) return r;
+    return { ...r, level: 'consider', text: `${r.text} Lo scostamento è entro il margine di errore della misura (±${it.err}${it.unit === '°' ? '°' : ' ' + it.unit}, ${rel.label.toLowerCase()}): conferma prima di intervenire.` };
+  });
+}
+
 /** Costruisce l'elenco delle metriche valutate per la vista laterale. */
-export function evaluateSagittal(res, profileKey, intensity = 'high') {
+export function evaluateSagittal(res, profileKey, intensity = 'high', rel = reliabilityOf(res)) {
   const prof = PROFILES[profileKey];
   const kt = KNEE_TARGET[intensity];
   const m = res.metrics;
@@ -111,11 +136,13 @@ export function evaluateSagittal(res, profileKey, intensity = 'high') {
     },
   ].filter(Boolean);
 
-  for (const it of items) it.status = it.range ? status(it.value, it.range) : 'info';
-  return { items, recommendations: sagittalAdvice(res, prof, kt, items, profileKey) };
+  applyCertainty(items, rel);
+  const saddleUnc = res.saddle && Number.isFinite(res.saddle.mmPerDeg) ? rel.err.knee * res.saddle.mmPerDeg : null;
+  const recommendations = downgradeUncertain(sagittalAdvice(res, prof, kt, items, profileKey, rel, saddleUnc), items, rel);
+  return { items, recommendations, reliability: rel, saddleUnc };
 }
 
-function sagittalAdvice(res, prof, kt, items, profileKey) {
+function sagittalAdvice(res, prof, kt, items, profileKey, rel, saddleUnc) {
   const get = (k) => items.find((i) => i.key === k);
   const out = [];
   const knee = get('kneeExt');
@@ -131,12 +158,15 @@ function sagittalAdvice(res, prof, kt, items, profileKey) {
     if (sd && Number.isFinite(sd.deltaMm)) {
       txt += ` Modello a due segmenti: ${sd.deltaMm > 0 ? 'alzare' : 'abbassare'} di circa ${Math.abs(sd.deltaMm).toFixed(0)} mm lungo il piantone (intervallo utile ${rangeText(sd.rangeMm)}).`;
     }
-    txt += ' Procedere a passi di 3–5 mm e ripetere la ripresa.';
-    if (high && toe > 25) txt += ` La punta del piede scende molto a ore 6 (${f0(toe)}°): tipica compensazione di una sella alta.`;
-    out.push({ priority: 1, area: 'Altezza sella', level: 'action', text: txt });
+    if (Number.isFinite(saddleUnc)) txt += ` Margine della stima: ±${saddleUnc.toFixed(0)} mm (${rel.label.toLowerCase()}).`;
+    if (knee.certain) txt += ' Procedere a passi di 3–5 mm e ripetere la ripresa.';
+    else txt += ` La differenza dal range è però più piccola dell'errore di misura (±${knee.err}°): non è certo che la sella vada modificata. ${rel.key === 'markers' ? 'Ripeti la ripresa per conferma' : 'Ripeti la ripresa con gli adesivi'} oppure prova una modifica di soli 3 mm e valuta le sensazioni.`;
+    if (high && toe > 25 && rel.key === 'markers') txt += ` La punta del piede scende molto a ore 6 (${f0(toe)}°): tipica compensazione di una sella alta.`;
+    out.push({ priority: 1, area: 'Altezza sella', level: knee.certain ? 'action' : 'consider', text: txt });
   } else if (knee.status === 'ok') {
     let txt = `Altezza sella nel range: flessione ${f1(knee.value)}° (obiettivo ${kt[0]}–${kt[1]}°).`;
     if (sd && Number.isFinite(sd.deltaMm) && Math.abs(sd.deltaMm) >= 3) txt += ` Per centrare il range: ${sd.deltaMm > 0 ? '+' : '−'}${Math.abs(sd.deltaMm).toFixed(0)} mm (facoltativo).`;
+    if (!knee.certain) txt += ` Con il margine di errore della misura (±${knee.err}°${Number.isFinite(saddleUnc) ? `, ≈ ±${saddleUnc.toFixed(0)} mm di sella` : ''}) il valore potrebbe essere vicino al limite del range.`;
     out.push({ priority: 1, area: 'Altezza sella', level: 'ok', text: txt });
   }
 
@@ -151,7 +181,7 @@ function sagittalAdvice(res, prof, kt, items, profileKey) {
     const levers = profileKey === 'tt'
       ? 'alzare gli appoggi delle protesi, accorciare le pedivelle o avanzare la sella (nel rispetto del vincolo UCI di 5 cm dietro il movimento centrale)'
       : 'alzare il manubrio (spessori/attacco con più alzata), accorciare il reach o valutare pedivelle più corte';
-    out.push({ priority: 2, area: 'Angolo anca', level: 'action', text: `Anca molto chiusa al punto morto superiore (${f0(hip.value)}°, riferimento ${prof.hipMin[0]}–${prof.hipMin[1]}°): limita potenza e respirazione. Leve: ${levers}.` });
+    out.push({ priority: 2, area: 'Angolo anca', level: 'action', metric: 'hipMin', text: `Anca molto chiusa al punto morto superiore (${f0(hip.value)}°, riferimento ${prof.hipMin[0]}–${prof.hipMin[1]}°): limita potenza e respirazione. Leve: ${levers}.` });
   }
 
   // 3. busto
@@ -173,14 +203,14 @@ function sagittalAdvice(res, prof, kt, items, profileKey) {
   // 5. bacino
   const hv = get('hipVert');
   if (hv && hv.status === 'high') {
-    out.push({ priority: 2, area: 'Stabilità bacino', level: 'action', text: `Il bacino oscilla di ${f0(hv.value)} mm per ciclo: possibile sella alta, sella non adatta o scarso controllo del core. Verificare anche la vista frontale.` });
+    out.push({ priority: 2, area: 'Stabilità bacino', level: 'action', metric: 'hipVert', text: `Il bacino oscilla di ${f0(hv.value)} mm per ciclo: possibile sella alta, sella non adatta o scarso controllo del core. Verificare anche la vista frontale.` });
   }
 
   // KOPS informativo
   const kops = get('kops');
   if (kops && Number.isFinite(kops.value)) {
     const classic = kops.value + 35; // stima della parte anteriore del ginocchio
-    out.push({ priority: 5, area: 'Arretramento sella', level: 'info', text: `A ore 3 il centro del ginocchio è ${Math.abs(kops.value).toFixed(0)} mm ${kops.value >= 0 ? 'davanti' : 'dietro'} al perno del pedale (parte anteriore del ginocchio ≈ ${classic >= 0 ? '+' : '−'}${Math.abs(classic).toFixed(0)} mm). Il KOPS è solo un punto di partenza: scegliere l'arretramento in base all'equilibrio del peso sulle mani e all'angolo dell'anca. Se si sposta la sella in avanti/indietro, ricontrollare l'altezza.` });
+    out.push({ priority: 5, area: 'Arretramento sella', level: 'info', text: `A ore 3 il centro del ginocchio è ${Math.abs(kops.value).toFixed(0)} mm ${kops.value >= 0 ? 'davanti' : 'dietro'} al perno del pedale (parte anteriore del ginocchio ≈ ${classic >= 0 ? '+' : '−'}${Math.abs(classic).toFixed(0)} mm). Il KOPS è solo un punto di partenza: scegliere l'arretramento in base all'equilibrio del peso sulle mani e all'angolo dell'anca. Se si sposta la sella in avanti/indietro, ricontrollare l'altezza.${rel.key !== 'markers' ? ` Senza adesivi questa distanza ha un margine di circa ±${rel.err.kopsMm} mm.` : ''}` });
   }
 
   out.sort((a, b) => a.priority - b.priority);
@@ -194,7 +224,7 @@ function rangeText(r) {
 }
 
 /** Valutazione della vista frontale. */
-export function evaluateFrontal(res) {
+export function evaluateFrontal(res, rel = reliabilityOf(res)) {
   const u = res.unit;
   const travelRange = u === 'mm' ? [0, 25] : [0, 14];
   const devRange = u === 'mm' ? [-15, 15] : [-8, 8];
@@ -209,24 +239,24 @@ export function evaluateFrontal(res) {
   items.push({ key: 'pelvisMean', group: 'Bacino', label: 'Inclinazione media del bacino (+ anca sinistra più bassa)', unit: '°', value: res.pelvis.mean, sd: null, range: [-3, 3], evidence: EVID.ind, hint: 'Inclinazione costante = possibile dismetria, sella ruotata o seduta asimmetrica.' });
   items.push({ key: 'shoulders', group: 'Bacino', label: 'Oscillazione delle spalle', unit: '°', value: res.shoulders.range, sd: null, range: [0, 8], evidence: EVID.ind, hint: 'Spalle che rollano molto = reach eccessivo, sella alta o sforzo di stabilizzazione.' });
   if (res.asymmetry.travel != null) items.push({ key: 'asym', group: 'Bacino', label: 'Asimmetria escursione ginocchia', unit: '%', value: res.asymmetry.travel, sd: null, range: [0, 35], evidence: EVID.ind, hint: 'Differenza percentuale tra destra e sinistra.' });
-  for (const it of items) it.status = it.range ? status(it.value, it.range) : 'info';
+  applyCertainty(items, rel);
 
   const rec = [];
   for (const [L, name] of [['l', 'sinistro'], ['r', 'destro']]) {
     const dev = items.find((i) => i.key === `dev_${L}`), tr = items.find((i) => i.key === `travel_${L}`);
-    if (dev.status === 'low') rec.push({ priority: 1, area: `Ginocchio ${name}`, level: 'action', text: `Il ginocchio ${name} cade verso l'interno in spinta (${f1(dev.value)} ${u}): valgismo dinamico. Valutare plantare con supporto dell'arco, cuneo varo sotto la tacchetta, tacchetta spostata verso l'esterno della scarpa (piede più vicino alla bici) solo dopo aver verificato l'appoggio.` });
-    if (dev.status === 'high') rec.push({ priority: 1, area: `Ginocchio ${name}`, level: 'action', text: `Il ginocchio ${name} lavora verso l'esterno (${f1(dev.value)} ${u}). Valutare un appoggio più largo (spessore pedale o tacchetta verso l'interno della scarpa) o un cuneo valgo; controllare anche che la sella non sia bassa.` });
+    if (dev.status === 'low') rec.push({ priority: 1, area: `Ginocchio ${name}`, level: 'action', metric: `dev_${L}`, text: `Il ginocchio ${name} cade verso l'interno in spinta (${f1(dev.value)} ${u}): valgismo dinamico. Valutare plantare con supporto dell'arco, cuneo varo sotto la tacchetta, tacchetta spostata verso l'esterno della scarpa (piede più vicino alla bici) solo dopo aver verificato l'appoggio.` });
+    if (dev.status === 'high') rec.push({ priority: 1, area: `Ginocchio ${name}`, level: 'action', metric: `dev_${L}`, text: `Il ginocchio ${name} lavora verso l'esterno (${f1(dev.value)} ${u}). Valutare un appoggio più largo (spessore pedale o tacchetta verso l'interno della scarpa) o un cuneo valgo; controllare anche che la sella non sia bassa.` });
     if (tr.status === 'high') rec.push({ priority: 2, area: `Ginocchio ${name}`, level: 'consider', text: `Escursione laterale del ginocchio ${name} elevata (${f1(tr.value)} ${u}): controllare il gioco (float) e la rotazione della tacchetta, l'altezza sella e la stabilità del piede nella scarpa.` });
   }
   const pel = items.find((i) => i.key === 'pelvis');
-  if (pel.status === 'high') rec.push({ priority: 1, area: 'Bacino', level: 'action', text: `Il bacino oscilla di ${f1(pel.value)}°: tipico di sella alta o di una sella che non sostiene bene le ossa ischiatiche. Ricontrollare l'altezza sella in vista laterale.` });
+  if (pel.status === 'high') rec.push({ priority: 1, area: 'Bacino', level: 'action', metric: 'pelvis', text: `Il bacino oscilla di ${f1(pel.value)}°: tipico di sella alta o di una sella che non sostiene bene le ossa ischiatiche. Ricontrollare l'altezza sella in vista laterale.` });
   const pm = items.find((i) => i.key === 'pelvisMean');
   if (pm.status !== 'ok' && pm.status !== 'na') rec.push({ priority: 2, area: 'Bacino', level: 'consider', text: `Il bacino resta inclinato in media di ${f1(pm.value)}° (anca ${pm.value > 0 ? 'sinistra' : 'destra'} più bassa): verificare dismetrie degli arti inferiori (spessore sotto la tacchetta della gamba corta), posizione e rotazione della sella. Controllare che la telecamera sia in bolla.` });
   const as = items.find((i) => i.key === 'asym');
   if (as && as.status === 'high') rec.push({ priority: 2, area: 'Simmetria', level: 'consider', text: `Le due ginocchia si muovono in modo diverso (${f0(as.value)}% di differenza): verificare tacchette, plantari ed eventuali dismetrie.` });
   if (!rec.length) rec.push({ priority: 5, area: 'Vista frontale', level: 'ok', text: 'Tracking delle ginocchia e stabilità del bacino nei range indicativi.' });
   rec.sort((a, b) => a.priority - b.priority);
-  return { items, recommendations: rec };
+  return { items, recommendations: downgradeUncertain(rec, items, rel), reliability: rel };
 }
 
 /** Calcolatore antropometrico (punti di partenza statici). */

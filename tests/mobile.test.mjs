@@ -4,6 +4,8 @@ import { evaluateFraming, levelFromGravity, cadenceFrom, SHOTS } from '../js/gui
 import { findMarker, makeTarget, refineWithMarkers, markerPlan } from '../js/markers.js';
 import { analyzeSagittal } from '../js/analysis.js';
 import { combineReport } from '../js/report.js';
+import { evaluateSagittal } from '../js/recommendations.js';
+import { reliabilityOf } from '../js/reliability.js';
 import { makeRider } from './synthetic-rider.mjs';
 
 let failures = 0;
@@ -105,6 +107,33 @@ const ctxOk = { width: W, height: H, level: { roll: 0.5, pitch: 1 }, luma: 120 }
   check('report: azione sella presente', rep.actions.some((x) => x.area === 'Altezza sella'));
   check('report: sella suggerita dentro l\'intervallo comune', !rep.saddle.common || (rep.saddle.suggested >= rep.saddle.common[0] - 1e-9 && rep.saddle.suggested <= rep.saddle.common[1] + 1e-9));
   check('report: raccomandazioni uguali unite (DX+SX)', rep.actions.some((x) => x.views?.length === 2 && x.area !== 'Altezza sella' && x.area !== 'Asimmetria gambe'));
+}
+
+// --- affidabilità con e senza adesivi
+{
+  const opts = { crankLengthMm: 172.5, seatTubeDeg: 73, kneeTarget: [30, 40] };
+  const a = 73 * Math.PI / 180;
+  // sella leggermente bassa: ginocchio ~42-43° (appena fuori dal range 30–40)
+  const rider = makeRider({ fps: 30, seconds: 12, hip: { x: 913 + 0 * Math.cos(a), y: 365 + 0 } });
+  const lowish = makeRider({ fps: 30, seconds: 12, hip: { x: 913 - 4 * Math.cos(a), y: 365 - 4 * Math.sin(a) } });
+  const withMk = (frames, hits) => frames.map((f) => ({ ...f, mk: { hits, expected: 7 } }));
+  const rNo = analyzeSagittal(rider.frames, opts);
+  const rMk = analyzeSagittal(withMk(rider.frames, 7), opts);
+  const rPart = analyzeSagittal(withMk(rider.frames, 3), opts);
+  check('copertura adesivi: senza → senza adesivi', reliabilityOf(rNo).key === 'markerless');
+  check('copertura adesivi: tutti trovati → con adesivi', reliabilityOf(rMk).key === 'markers', rMk.markerCoverage.toFixed(2));
+  check('copertura adesivi: parziale', reliabilityOf(rPart).key === 'partial', rPart.markerCoverage.toFixed(2));
+  check('sensibilità sella 2–3,5 mm/°', rNo.saddle.mmPerDeg > 2 && rNo.saddle.mmPerDeg < 3.5, rNo.saddle.mmPerDeg.toFixed(2));
+  const eNo = evaluateSagittal(rNo, 'road_race', 'high'), eMk = evaluateSagittal(rMk, 'road_race', 'high');
+  console.log(`     ginocchio ${rNo.metrics.kneeExt.mean.toFixed(1)}°: margine sella senza adesivi ±${eNo.saddleUnc.toFixed(0)} mm, con adesivi ±${eMk.saddleUnc.toFixed(0)} mm`);
+  check('margine sella più ampio senza adesivi', eNo.saddleUnc > 2 * eMk.saddleUnc);
+  const l = analyzeSagittal(lowish.frames, opts);
+  const lMk = analyzeSagittal(withMk(lowish.frames, 7), opts);
+  const eL = evaluateSagittal(l, 'road_race', 'high'), eLMk = evaluateSagittal(lMk, 'road_race', 'high');
+  const sNo = eL.recommendations.find((r) => r.area === 'Altezza sella'), sMk = eLMk.recommendations.find((r) => r.area === 'Altezza sella');
+  console.log(`     ginocchio ${l.metrics.kneeExt.mean.toFixed(1)}°: senza adesivi → ${sNo.level}, con adesivi → ${sMk.level}`);
+  check('poco fuori range: senza adesivi "da verificare"', sNo.level === 'consider' && /errore di misura/.test(sNo.text));
+  check('poco fuori range: con adesivi azione', sMk.level === 'action');
 }
 
 console.log(failures ? `\n${failures} test falliti` : '\nTutti i test superati');

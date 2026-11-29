@@ -58,6 +58,13 @@ export function fixLegSwaps(frames) {
   return { frames: out, swaps };
 }
 
+/** Frazione media di adesivi trovati per fotogramma (0 se la ripresa è senza adesivi). */
+export function markerCoverage(frames) {
+  const withMk = frames.filter((f) => f.mk && f.mk.expected);
+  if (!withMk.length) return 0;
+  return mean(withMk.map((f) => f.mk.hits / f.mk.expected)) * (withMk.length / Math.max(1, frames.filter((f) => f.lm).length));
+}
+
 function estimateFps(frames) {
   const dts = [];
   for (let i = 1; i < frames.length; i++) dts.push(frames[i].t - frames[i - 1].t);
@@ -308,7 +315,7 @@ export function analyzeSagittal(frames, opts = {}) {
   const thighVals = P.map((p) => (p.hip && p.knee ? dist(p.hip, p.knee) : null)).filter((v) => v != null);
   const thighCV = thighVals.length ? stats(thighVals).sd / mean(thighVals) : NaN;
   const targetMid = (kneeTarget[0] + kneeTarget[1]) / 2;
-  const deltas = { lo: [], mid: [], hi: [] };
+  const deltas = { lo: [], mid: [], hi: [], mid1: [] };
   for (const c of cycles) {
     const p = P[c.kneeExtFrame];
     if (!p?.hip || !p?.ankle || !p?.knee) continue;
@@ -318,11 +325,13 @@ export function analyzeSagittal(frames, opts = {}) {
     deltas.lo.push(saddleDeltaPx(p.hip, p.ankle, T, Sk, kneeTarget[1], seatTubeDeg, facing));
     deltas.mid.push(saddleDeltaPx(p.hip, p.ankle, T, Sk, targetMid, seatTubeDeg, facing));
     deltas.hi.push(saddleDeltaPx(p.hip, p.ankle, T, Sk, kneeTarget[0], seatTubeDeg, facing));
+    deltas.mid1.push(saddleDeltaPx(p.hip, p.ankle, T, Sk, targetMid + 1, seatTubeDeg, facing));
   }
   const saddle = k ? {
     targetFlex: targetMid,
     deltaMm: median(deltas.mid) * k,
     rangeMm: [median(deltas.lo) * k, median(deltas.hi) * k],
+    mmPerDeg: Math.abs(median(deltas.mid) - median(deltas.mid1)) * k, // sensibilità: mm di sella per 1° di ginocchio
     seatTubeDeg,
   } : null;
 
@@ -356,7 +365,7 @@ export function analyzeSagittal(frames, opts = {}) {
   };
 
   return {
-    view: 'side', side, facing, fps, nFrames: n, detectionRate, markerSpindle,
+    view: 'side', side, facing, fps, nFrames: n, detectionRate, markerSpindle, markerCoverage: markerCoverage(frames),
     circle, circleSource, bb, mmPerPx, scaleSource, crankLengthMm, seatTubeDeg, crankBased,
     points: P, series: S, cycles, metrics: M, curves, saddle, body,
     events: {
@@ -491,7 +500,7 @@ export function analyzeFrontal(frames, opts = {}) {
 
   const asym = (a, b) => (Number.isFinite(a) && Number.isFinite(b) && Math.max(a, b) > 0 ? (Math.abs(a - b) / Math.max(a, b)) * 100 : null);
   return {
-    view: 'front', fps, nFrames: n, detectionRate, unit, mmPerPx: k, hipWidthPx: hipW,
+    view: 'front', fps, nFrames: n, detectionRate, unit, mmPerPx: k, hipWidthPx: hipW, markerCoverage: markerCoverage(frames),
     points: P, legs,
     pelvis: { series: pelvis, range: pelvisRange, mean: pelvisMean },
     shoulders: { series: shoulders, range: shoulderRange },

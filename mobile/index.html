@@ -61,10 +61,26 @@
       <select id="duration"><option value="15">15 secondi</option><option value="20" selected>20 secondi</option><option value="30">30 secondi</option></select>
     </label>
     <div class="field">Adesivi sui punti anatomici
-      <div class="swatches" id="marker-mode">
-        <button data-m="none" class="active">Nessuno</button>
+      <div class="modes" id="mode-cards"></div>
+      <div id="marker-color" hidden>
+        <small class="muted">Colore degli adesivi</small>
+        <div class="swatches" id="marker-mode"></div>
       </div>
-      <small class="muted">Più precisione: l'app aggancia i punti agli adesivi di questo colore.</small>
+      <details class="why">
+        <summary>Quanto cambia l'affidabilità?</summary>
+        <table class="cmp">
+          <tr><th></th><th>Con adesivi</th><th>Senza adesivi</th></tr>
+          <tr><td>Angolo del ginocchio</td><td>±2–3°</td><td>±5–9°</td></tr>
+          <tr><td>Altezza sella</td><td>±5–8 mm</td><td>±12–20 mm</td></tr>
+          <tr><td>Anca e busto</td><td>±3–4°</td><td>±5–9°</td></tr>
+          <tr><td>Caviglia e piede</td><td>±5°</td><td>poco affidabile (10–20°)</td></tr>
+          <tr><td>Ginocchio–pedale</td><td>±10 mm</td><td>±25 mm</td></tr>
+        </table>
+        <p>Senza adesivi l'intelligenza artificiale stima il centro delle articolazioni dalla sagoma del corpo: vestiti, ombre e la gamba lontana lo spostano di qualche grado. Gli adesivi danno un punto preciso sugli stessi reperi ossei usati dai bike fitter.</p>
+        <p>Per l'altezza sella 1° di ginocchio vale circa 2–2,5 mm. Il range ottimale è largo 10° (circa 2,5 cm di sella): senza adesivi l'incertezza ne copre gran parte, quindi l'app ti dice con sicurezza solo se la sella è sbagliata di molto. Quando lo scostamento è entro il margine di errore, il report lo segnala come "da verificare" invece che come modifica da fare.</p>
+        <p>Buona notizia: l'errore senza adesivi è in gran parte sistematico, quindi i confronti prima/dopo una modifica, fatti nelle stesse condizioni, sono più affidabili dei valori assoluti.</p>
+        <p class="muted small">Fonti: studi di validazione di MediaPipe e OpenPose in pedalata (errori 3–9° su anca e ginocchio, caviglia peggiore) e di video 2D con marker rispetto al 3D (differenze di 2–3° al ginocchio). Dettagli nel documento di ricerca del progetto.</p>
+      </details>
     </div>
     <label class="toggle"><input type="checkbox" id="voice" checked /><span>Guida vocale</span><small>Ti dice cosa sistemare mentre sei in sella</small></label>
     <label class="toggle"><input type="checkbox" id="auto" checked /><span>Avvio automatico</span><small>Registra da sola quando l'inquadratura è corretta</small></label>
@@ -88,8 +104,10 @@
       </ul>
     </details>
 
-    <details class="prep">
-      <summary><input type="checkbox" /> <b>Adesivi sui punti anatomici</b> <em>consigliato</em></summary>
+    <div class="mode-note" id="prep-mode-note"></div>
+
+    <details class="prep" id="prep-markers">
+      <summary><input type="checkbox" /> <b>Adesivi sui punti anatomici</b> <em id="prep-markers-tag">consigliato</em></summary>
       <p>Adesivi rotondi di 1,5–2 cm, colore fluo diverso da vestiti e sfondo, su <b>entrambi i lati</b>. Si trovano palpando le sporgenze ossee:</p>
       <div class="diagrams">
         <svg viewBox="0 0 220 200" class="diagram" aria-label="Punti laterali">
@@ -236,6 +254,7 @@
   <nav class="topnav"><button class="back" data-go="s-home" aria-label="Home">‹</button><span>Report</span><button class="back" id="share-btn" aria-label="Condividi">⇪</button></nav>
   <div class="pad">
     <div class="summary" id="summary"></div>
+    <div class="card reliab" id="reliab-card"></div>
     <div class="card saddle" id="saddle-card"></div>
     <h2 class="h2">Cosa fare</h2>
     <ol class="actions" id="actions"></ol>

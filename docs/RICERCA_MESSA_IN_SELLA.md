@@ -207,6 +207,38 @@ escursione laterale per ciclo, traiettoria del ginocchio e asimmetria.
   (Savitzky-Golay), controlli di qualità e indica il livello di evidenza di ogni parametro. Il ginocchio è il dato più
   affidabile; la caviglia va letta con cautela.
 
+### Con o senza adesivi: quanto cambia l'affidabilità
+
+| Misura | Con adesivi sui reperi ossei | Senza adesivi (solo stima AI) |
+|---|---|---|
+| Angolo del ginocchio | ±2–3° | ±5–9° |
+| Altezza sella (derivata) | ±5–8 mm | ±12–20 mm |
+| Anca e busto | ±3–4° | ±5–9° (centro articolare ≠ trocantere) |
+| Caviglia e piede | ±5° | poco affidabile (10–20°) |
+| Ginocchio–perno pedale (KOPS) | ±10 mm | ±25 mm |
+
+Da dove vengono i numeri:
+- **Video 2D con marker vs sistema 3D**: in pedalata il 2D sottostima l'estensione del ginocchio di circa
+  2–2,5°, in linea con i 2–3° di studi precedenti; correlazioni 0,96 (anca), 0,96 (ginocchio), 0,92 (caviglia).
+- **Stima della posa senza marker vs marker**: MediaPipe 3–9° (piede e caviglia scarsi), TransPose 1–10°,
+  OpenPose 4–8° su anca e ginocchio e 15–22° sulla caviglia.
+- **Sensibilità della sella** (modello a due segmenti, coscia 400–480 mm): vicino al range ottimale
+  1° di ginocchio ≈ **2–2,6 mm** di sella. Quindi ±3° ≈ ±7 mm e ±7° ≈ ±16 mm.
+
+Conseguenze pratiche:
+- Il range dinamico ottimale è largo 10° (≈ 2,5 cm di sella). Senza adesivi l'incertezza ne copre gran parte:
+  l'analisi riconosce con sicurezza solo gli errori grandi (sella sbagliata di oltre ~1,5–2 cm).
+- Gran parte dell'errore senza adesivi è **sistematico** (stessa persona, stessa ripresa), quindi le
+  **differenze prima/dopo** una modifica, a parità di condizioni, sono più affidabili del valore assoluto.
+  La media su 20–30 cicli riduce l'errore casuale, non quello sistematico.
+- Una differenza tra gamba destra e sinistra è considerata reale solo se supera l'incertezza combinata
+  dei due lati (≈ 10° senza adesivi, 6° con adesivi).
+
+Come lo usa l'app: ogni parametro riporta la propria incertezza; un valore fuori range ma entro il margine
+è indicato come **incerto** e la relativa modifica come "da verificare". Se l'utente sceglie gli adesivi ma
+l'app li trova in meno del 60% dei fotogrammi, il report usa automaticamente margini intermedi (25–60%)
+o quelli senza adesivi (< 25%).
+
 ### Protocollo di ripresa
 
 - Bici su rullo, **ruote in bolla**; telecamera **perpendicolare** al piano della bici, a livello, all'altezza della sella circa,
@@ -236,6 +268,9 @@ escursione laterale per ciclo, traiettoria del ginocchio e asimmetria.
   https://www.sportsperformancebulletin.com/endurance-injuries-and-health/cyclists-know-your-place/
 - Validità di MediaPipe/TransPose in ciclismo (Sport Sciences for Health, 2024). https://link.springer.com/article/10.1007/s11332-023-01075-7
 - Validità delle reti neurali per la cinematica degli arti inferiori in ciclismo. https://www.springermedizin.de/validity-of-neural-networks-in-determining-lower-limb-kinematics/25476968
+- Video 2D con marker vs 3D in pedalata (estensione ginocchio −2,2°; r = 0,92–0,96). https://core.ac.uk/download/235627529.pdf
+- García-López J., Abal del Blanco P. Kinematic analysis of bicycle pedalling using 2D and 3D motion capture. https://commons.nmu.edu/isbs/vol35/iss1/125
+- Reti neurali (OpenPose, MSRA) vs marker in pedalata. https://informahealthcare.com/doi/full/10.1080/02640414.2023.2194725
 - Protocollo di ripresa: https://www.myvelofit.com/fit-academy/myvelofit-setup-instructions/ ; https://apopt.com/cycling/cycling.php
 - Tacchette: https://www.bikeradar.com/features/how-to-set-up-clipless-pedal-cleats/
 - Regolamento UCI (posizione crono). https://www.uci.org/pressrelease/uci-regulations-for-road-cycling-changes-for-time-trials/1QmN4gRxrsgeQtgahAAfXr

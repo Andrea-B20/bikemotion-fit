@@ -400,6 +400,7 @@ function renderResults() {
     chips.push(['Cicli', `${r.legs.l.cycles.length} sx · ${r.legs.r.cycles.length} dx`]);
     chips.push(['Unità', r.unit === 'mm' ? 'mm' : '% larghezza bacino']);
   }
+  if (ev.reliability) chips.push(['Precisione', `${ev.reliability.label.toLowerCase()} · ginocchio ±${ev.reliability.err.knee}°`]);
   chips.push(['Campionamento', `${fmt(r.fps, 0)} fps`]);
   chips.push(['Rilevamento', `${fmt(r.detectionRate * 100, 0)}%`]);
   const nOk = ev.items.filter((i) => i.status === 'ok').length, nOut = ev.items.filter((i) => i.status === 'low' || i.status === 'high').length;
@@ -440,7 +441,8 @@ function renderSaddle(r) {
     const inRange = lo <= 0 && hi >= 0;
     els.saddleBox.innerHTML = `
       <div class="saddle-delta"><span class="num" style="color:${inRange ? 'var(--ok)' : 'var(--accent-2)'}">${d > 0 ? '+' : d < 0 ? '−' : ''}${Math.abs(d).toFixed(0)} mm</span><span class="dir">${dir}</span></div>
-      <div class="meta">Per portare la flessione del ginocchio a ${s.targetFlex.toFixed(1)}° (centro del range). Intervallo utile: ${signed(lo)} / ${signed(hi)} mm lungo il piantone a ${s.seatTubeDeg}°.</div>`;
+      <div class="meta">Per portare la flessione del ginocchio a ${s.targetFlex.toFixed(1)}° (centro del range). Intervallo utile: ${signed(lo)} / ${signed(hi)} mm lungo il piantone a ${s.seatTubeDeg}°.</div>
+      ${Number.isFinite(state.evaluation?.saddleUnc) ? `<div class="meta">Margine della stima: <b>±${state.evaluation.saddleUnc.toFixed(0)} mm</b> (${state.evaluation.reliability.label.toLowerCase()}: ginocchio ±${state.evaluation.reliability.err.knee}°, ${s.mmPerDeg.toFixed(1)} mm di sella per grado). Le modifiche più piccole del margine sono da verificare.</div>` : ''}`;
   } else {
     els.saddleBox.innerHTML = '<p class="meta">Correzione non calcolabile: serve la scala (cerchio della pedivella o calibrazione manuale).</p>';
   }
@@ -475,11 +477,11 @@ function renderMetrics(items) {
       delta = `<span class="delta-up">${d >= 0 ? '+' : '−'}${Math.abs(d).toFixed(1)} vs confronto</span>`;
     }
     return `<div class="metric">
-      <div class="top"><span class="name">${esc(it.label)}</span><span class="badge ${it.status}">${STATUS_TXT[it.status]}</span></div>
+      <div class="top"><span class="name">${esc(it.label)}</span><span class="badge ${it.certain === false && it.status !== 'ok' ? 'uncertain' : it.status}">${STATUS_TXT[it.status]}${it.certain === false && it.status !== 'ok' ? ' (incerto)' : ''}</span></div>
       <div class="val">${fmt(it.value, it.unit === 'mm' || it.unit === 'rpm' ? 0 : 1)}<small>${it.unit}${it.sd ? ` ± ${fmt(it.sd, 1)}` : ''}</small></div>
       ${bar}
       <p class="hint">${esc(it.hint)}</p>
-      <div class="foot"><span class="ev">evidenza ${it.evidence}</span>${delta}</div>
+      <div class="foot"><span class="ev">evidenza ${it.evidence}</span>${it.err != null ? `<span>incertezza ±${it.err} ${it.unit}</span>` : ''}${delta}</div>
     </div>`;
   }).join('');
 }
