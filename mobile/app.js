@@ -56,7 +56,7 @@ for (const [k, p] of Object.entries(MARKER_PRESETS)) {
 function setMarker(m) {
   S.marker = m;
   sw.querySelectorAll('button').forEach((x) => x.classList.toggle('active', x.dataset.m === m));
-  S.markerTarget = m === 'none' ? null : makeTarget({ h: MARKER_PRESETS[m].h });
+  S.markerTarget = m === 'none' ? null : makeTarget({ h: MARKER_PRESETS[m].h, tol: MARKER_PRESETS[m].tol });
 }
 modes.addEventListener('click', (e) => {
   const b = e.target.closest('.mode'); if (!b) return;
@@ -78,6 +78,7 @@ document.querySelector('#s-setup [data-go=s-prep]').addEventListener('click', ()
 });
 const settings = () => ({
   profile: $('profile').value, intensity: $('intensity').value, crank: +$('crank').value || 172.5,
+  crankMk: $('crank-mk').value === '' ? null : +$('crank-mk').value,
   duration: +$('duration').value, voice: $('voice').checked, auto: $('auto').checked,
 });
 document.querySelectorAll('.prep summary input').forEach((c) => c.addEventListener('click', (e) => e.stopPropagation()));
@@ -268,17 +269,20 @@ function loop() {
 
   if (now - S.timers.luma > 300) {
     S.timers.luma = now;
-    const k = Math.min(1, 480 / v.videoWidth);
-    small.width = Math.round(v.videoWidth * k); small.height = Math.round(v.videoHeight * k);
+    // luminosità su un'immagine piccola; adesivi su una più grande (960 px): da 15 mm a 480 px sono 2–3 px
+    // e metà non verrebbero visti
+    const kM = S.markerTarget && lm ? Math.min(1, 960 / v.videoWidth) : Math.min(1, 480 / v.videoWidth);
+    small.width = Math.round(v.videoWidth * kM); small.height = Math.round(v.videoHeight * kM);
     sctx.drawImage(v, 0, 0, small.width, small.height);
     const img = sctx.getImageData(0, 0, small.width, small.height);
+    const k = kM;
     S.luma = lumaOf(img);
     if (S.markerTarget && lm) {
       const sh = SHOTS[shotKey()];
       const plan = markerPlan(sh.view, sh.side);
       const r = refineWithMarkers(img, k, lm, plan, S.markerTarget);
       S.markersSeen = r.hits;
-      S.markerBlur = r.blur.spindleRel ?? r.blur.ankleRel ?? null;
+      S.markerBlur = r.blur.crankRel ?? r.blur.ankleRel ?? null;
       S.markerHits = plan.map((m) => (m.idx != null ? (r.lm[m.idx].marker ? r.lm[m.idx] : null) : r.extra?.[m.key])).filter(Boolean);
     }
   }
@@ -511,7 +515,7 @@ async function runAnalysis(keys) {
     });
     let res;
     if (sh.view === 'side') {
-      res = analyzeSagittal(frames, { side: sh.side, crankLengthMm: st.crank, seatTubeDeg: PROFILES[st.profile].seatTube, kneeTarget: KNEE_TARGET[st.intensity] });
+      res = analyzeSagittal(frames, { side: sh.side, crankLengthMm: st.crank, crankMarkerMm: st.crankMk, seatTubeDeg: PROFILES[st.profile].seatTube, kneeTarget: KNEE_TARGET[st.intensity] });
     } else {
       // scala in mm dalla tibia delle riprese laterali già analizzate
       const shanks = ['side_right', 'side_left'].map((s) => S.results[s]?.body?.shankMm).filter(Number.isFinite);

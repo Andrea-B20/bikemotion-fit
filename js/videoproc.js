@@ -37,7 +37,8 @@ export async function processVideo(v, pose, opts = {}) {
   pose.reset();
   let small = null, sctx = null, k = 1;
   if (opts.markers?.target) {
-    k = Math.min(1, 640 / v.videoWidth);
+    // 1280 px: un adesivo da 15 mm è largo ≈ 5 px, il centro si trova entro ≈ 2 mm (a 640 px ≈ 4 mm)
+    k = Math.min(1, 1280 / v.videoWidth);
     small = document.createElement('canvas');
     small.width = Math.round(v.videoWidth * k); small.height = Math.round(v.videoHeight * k);
     sctx = small.getContext('2d', { willReadFrequently: true });

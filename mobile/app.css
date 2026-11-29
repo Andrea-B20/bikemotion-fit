@@ -219,3 +219,6 @@ a.btn { text-decoration: none; }
 .cmp-head { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
 .cmp-head > div { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; }
 .cmp-head b { display: block; font-size: 17px; }
+
+.crank-dist { margin: 12px 0 0; }
+.crank-dist small { font-weight: 400; }

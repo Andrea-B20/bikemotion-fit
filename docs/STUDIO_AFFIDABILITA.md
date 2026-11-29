@@ -41,7 +41,7 @@ di sbieco fino a 12°: è quanto lascia passare la guida dal vivo.
 - *Con adesivi*:
   - errore di posizionamento del dito a ogni sessione (trocantere ±10 mm, ginocchio ±6, malleolo ±4);
   - la pelle che scorre sul trocantere durante la pedalata;
-  - adesivo sulla pedivella sopra il perno.
+  - adesivo sulla faccia esterna della pedivella, 3–5 cm dal pedale (distanza stimata dall'app, non misurata).
 
 **Cosa si misura.**
 
@@ -54,22 +54,24 @@ di sbieco fino a 12°: è quanto lascia passare la guida dal vivo.
 
 ## Risultati principali (300 ciclisti virtuali per prova)
 
+Adesivo della pedivella a 30–50 mm dal perno, con la distanza stimata dall'app (non inserita).
+
 **Precisione delle misure** (media dei due lati):
 
 | | Con adesivi | Senza adesivi |
 |---|---|---|
-| Ginocchio: 95% degli errori entro | ±3,3° | ±7,9° |
-| Modifica della sella: errore (DS) | ±4 mm | ±9 mm |
-| Variazione minima rilevabile tra due sessioni | 4,4° | 7,1° |
+| Ginocchio: 95% degli errori entro | ±3,0° | ±8,1° |
+| Modifica della sella: errore (DS) | ±4 mm | ±10 mm |
+| Variazione minima rilevabile tra due sessioni | 4,2° | 6,7° |
 
 I valori sono in linea con quelli dichiarati nell'app (±2–3° e ±5–8 mm con adesivi, ±5–9° e ±12–20 mm senza).
 
 **Decisioni sulla sella** (con adesivi / senza):
 
-- sella chiaramente alta o bassa (oltre 3° fuori range): "da fare" nella direzione giusta nel 90–96% /
-  63–75% dei casi;
+- sella chiaramente alta o bassa (oltre 3° fuori range): "da fare" nella direzione giusta nell'89–99% /
+  67–70% dei casi;
 - direzione sbagliata: **0%** in entrambe le modalità;
-- sella già giusta con una modifica "da fare" proposta: 1% / 4%. Negli altri casi l'app dice "ok" o propone
+- sella già giusta con una modifica "da fare" proposta: 4% / 5%. Negli altri casi l'app dice "ok" o propone
   solo di centrare.
 
 **Seguendo l'app la sella arriva nel range?** Ciclisti con la sella regolata con la formula del cavallo più
@@ -77,12 +79,12 @@ qualche ritocco a sensazione:
 
 | | Nel range alla partenza | Nel range alla fine | Entro 33–37° | Sessioni |
 |---|---|---|---|---|
-| Con adesivi | 38% | **98%** | 79% | 3,0 |
-| Senza adesivi | 30% | **86%** | 39% | 3,9 |
-| Solo formula LeMond / Hamley | 42–44% | – | – | – |
+| Con adesivi | 41% | **100%** | 78% | 3,0 |
+| Senza adesivi | 44% | **85%** | 46% | 3,7 |
+| Solo formula LeMond / Hamley | 39–44% | – | – | – |
 
-Con la regola di correzione precedente gli stessi ciclisti arrivavano nel range nel 50% dei casi con adesivi
-e nel 25% senza (partendo da 15–45 mm di errore).
+Con la regola di correzione precedente gli stessi ciclisti arrivavano nel range nel 51–53% dei casi con adesivi
+e nel 20–28% senza (partendo da 15–45 mm di errore).
 
 ## Cosa ha trovato lo studio e cosa è stato corretto
 
@@ -99,7 +101,8 @@ e nel 25% senza (partendo da 15–45 mm di errore).
 2. **Il controllo di coerenza destra/sinistra dava falsi allarmi nel 40% dei casi** e non riconosceva
    nemmeno una ripresa di sbieco di 20°.
    - **Correzione:** ora confronta la lunghezza totale della gamba, che è più stabile, con soglie tarate sul
-     95° percentile (4,5% con adesivi, 8% senza).
+     95° percentile (4,5% con adesivi, 8% senza). Falsi allarmi nello studio: 8% con adesivi (la distanza
+     dell'adesivo della pedivella stimata aggiunge un po' di variabilità alla scala), 3% senza.
    - Resta un controllo per errori grossolani, non per lo sbieco.
 3. **La correzione dello sbieco serve poco sul ginocchio.**
    - Entro 12–20° di sbieco l'effetto sugli angoli è piccolo rispetto agli altri errori.

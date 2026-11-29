@@ -4,7 +4,9 @@
 import { LM, sideIndices } from './geometry.js';
 
 export const MARKER_PRESETS = {
-  green: { label: 'Verde fluo', h: 100, swatch: '#5cff3a' },
+  // verde: tolleranza ampia (≈ 87–143°) per coprire sia il verde fluo, che tira al giallo, sia i verdi da
+  // ufficio più bluastri; il verde non compare nella pelle e quasi mai nell'abbigliamento
+  green: { label: 'Verde (fluo o brillante)', h: 115, tol: 28, swatch: '#5cff3a' },
   yellow: { label: 'Giallo fluo', h: 62, swatch: '#f2ff2e' },
   orange: { label: 'Arancio fluo', h: 22, swatch: '#ff7a1a' },
   pink: { label: 'Rosa / fucsia fluo', h: 325, swatch: '#ff2ea6' },
@@ -101,7 +103,7 @@ export function findMarker(img, cx, cy, radius, target, used = [], alt = null) {
   return best;
 }
 
-/** Elenco dei punti da cercare per tipo di ripresa. `spindle` = adesivo sulla pedivella sopra il perno del pedale. */
+/** Elenco dei punti da cercare per tipo di ripresa. `crank` = adesivo sulla faccia esterna della pedivella, 3–5 cm dal pedale. */
 export function markerPlan(view, side = 'right') {
   if (view === 'front') {
     return [
@@ -118,7 +120,7 @@ export function markerPlan(view, side = 'right') {
     { key: 'hip', idx: s.hip, label: 'Grande trocantere (anca)' },
     { key: 'knee', idx: s.knee, label: 'Epicondilo laterale (ginocchio)' },
     { key: 'ankle', idx: s.ankle, label: 'Malleolo laterale (caviglia)' },
-    { key: 'spindle', idx: null, label: 'Pedivella, sopra il perno del pedale', from: [s.heel, s.foot, 0.7] },
+    { key: 'crank', idx: null, label: 'Pedivella, 3–5 cm dal pedale verso il centro', from: [s.heel, s.foot, 0.7] },
   ];
 }
 
@@ -128,7 +130,7 @@ export function createMarkerTracker() { return { prev: {}, prev2: {}, jumps: 0 }
 /**
  * Raffina i landmark di un frame con gli adesivi.
  * img: ImageData ridotto; k = img.width / larghezza video; tracker (facoltativo) = stato tra fotogrammi.
- * Ritorna { lm, extra, hits, blur: { spindle?, ankle? } (px del video) }.
+ * Ritorna { lm, extra, hits, blur: { crank?, ankle? } (px del video) }.
  */
 export function refineWithMarkers(img, k, lm, plan, target, tracker = null) {
   if (!lm || !target) return { lm, extra: null, hits: 0, blur: {} };
@@ -148,7 +150,7 @@ export function refineWithMarkers(img, k, lm, plan, target, tracker = null) {
       p = { x: lm[a].x + (lm[b].x - lm[a].x) * t, y: lm[a].y + (lm[b].y - lm[a].y) * t };
     }
     if (!p) continue;
-    const r = m.key === 'spindle' ? radius * 1.4 : radius;
+    const r = m.key === 'crank' ? radius * 1.4 : radius;
     const pose = { x: p.x * k, y: p.y * k };
     // previsione a velocità costante dai due fotogrammi precedenti: il centro di ricerca segue l'adesivo
     const a1 = tracker?.prev[m.key], a2 = tracker?.prev2[m.key];
@@ -162,16 +164,16 @@ export function refineWithMarkers(img, k, lm, plan, target, tracker = null) {
     found[m.key] = { f, m };
     hits++;
   }
-  // caviglia e pedivella sono vicine: il perno del pedale è sempre più lontano dal ginocchio del malleolo
-  const kn = found.knee?.f, an = found.ankle?.f, spn = found.spindle?.f;
+  // caviglia e pedivella sono vicine: l'adesivo della pedivella è sempre più lontano dal ginocchio del malleolo
+  const kn = found.knee?.f, an = found.ankle?.f, spn = found.crank?.f;
   if (kn && an && spn && Math.hypot(spn.x - kn.x, spn.y - kn.y) < Math.hypot(an.x - kn.x, an.y - kn.y)) {
-    found.ankle.f = spn; found.spindle.f = an;
+    found.ankle.f = spn; found.crank.f = an;
   }
   for (const [key, { f, m }] of Object.entries(found)) {
     const q = { x: f.x / k, y: f.y / k };
     if (m.idx != null) out[m.idx] = { x: q.x, y: q.y, v: Math.max(lm[m.idx].v, 0.95), marker: true };
     else extra[key] = q;
-    if (key === 'spindle' || key === 'ankle') { blur[key] = f.blur / k; blur[key + 'Rel'] = f.blur / Math.max(1, f.size); }
+    if (key === 'crank' || key === 'ankle') { blur[key] = f.blur / k; blur[key + 'Rel'] = f.blur / Math.max(1, f.size); }
     if (tracker) { tracker.prev2[key] = tracker.prev[key]; tracker.prev[key] = { x: f.x, y: f.y }; }
   }
   return { lm: out, extra: Object.keys(extra).length ? extra : null, hits, blur };

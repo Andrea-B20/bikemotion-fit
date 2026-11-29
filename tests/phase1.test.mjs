@@ -5,7 +5,7 @@ import { analyzeSagittal, analyzeFrontal } from '../js/analysis.js';
 import { combineReport } from '../js/report.js';
 import { reliabilityOf } from '../js/reliability.js';
 import { fitEllipseAxis } from '../js/geometry.js';
-import { refineWithMarkers, createMarkerTracker, makeTarget, markerPlan } from '../js/markers.js';
+import { refineWithMarkers, createMarkerTracker, makeTarget, markerPlan, findMarker, MARKER_PRESETS } from '../js/markers.js';
 import { evaluateFraming } from '../js/guide.js';
 import { compareSessions } from '../mobile/sessions.js';
 import { makeRider } from './synthetic-rider.mjs';
@@ -14,8 +14,11 @@ let failures = 0;
 const check = (name, cond, info = '') => { console.log(`${cond ? 'OK  ' : 'FAIL'} ${name}${info ? '  — ' + info : ''}`); if (!cond) failures++; };
 const opts = { crankLengthMm: 172.5, seatTubeDeg: 73, kneeTarget: [30, 40] };
 const sp = (lm) => ({ x: lm[30].x + (lm[32].x - lm[30].x) * 0.7, y: lm[30].y + (lm[32].y - lm[30].y) * 0.7 });
-const withCrank = (fr) => fr.map((f) => ({ ...f, extra: { spindle: sp(f.lm) }, mk: { hits: 7, expected: 7 } }));
-const squeeze = (fr, deg) => { const c = Math.cos(deg * Math.PI / 180); return fr.map((f) => ({ ...f, lm: f.lm.map((p) => ({ ...p, x: 1000 + (p.x - 1000) * c })) })); };
+// adesivo sulla pedivella a d mm dal perno, verso il movimento centrale (BB del ciclista sintetico in 1000,800)
+const BBs = { x: 1000, y: 800 };
+const crankPt = (lm, d = 40) => { const q = sp(lm), k = 1 - d / 172.5; return { x: BBs.x + (q.x - BBs.x) * k, y: BBs.y + (q.y - BBs.y) * k }; };
+const withCrank = (fr, d = 40) => fr.map((f) => ({ ...f, extra: { crank: crankPt(f.lm, d) }, mk: { hits: 7, expected: 7 } }));
+const squeeze = (fr, deg) => { const c = Math.cos(deg * Math.PI / 180); return fr.map((f) => ({ ...f, lm: f.lm.map((p) => ({ ...p, x: 1000 + (p.x - 1000) * c })), ...(f.extra?.crank ? { extra: { crank: { x: 1000 + (f.extra.crank.x - 1000) * c, y: f.extra.crank.y } } } : {}) })); };
 
 // --- ellisse
 {
@@ -44,6 +47,19 @@ for (const yaw of [8, 15]) {
   check('senza adesivo pedivella: nessuna correzione automatica', !r0.yaw.correct);
 }
 
+// --- adesivo della pedivella lontano dal perno: distanza stimata o misurata
+{
+  const rEst = analyzeSagittal(withCrank(base.frames, 45), opts);
+  check('pedivella: distanza adesivo–perno stimata (±3 mm)', rEst.crankMarker?.source === 'estimated' && Math.abs(rEst.crankMarker.distMm - 45) < 3, rEst.crankMarker?.distMm.toFixed(1));
+  check('pedivella: scala e sella giuste con distanza stimata', Math.abs(rEst.mmPerPx - 1.725) < 0.03 && Math.abs(rEst.saddle.deltaMm - ref.saddle.deltaMm) < 1.5, `${rEst.mmPerPx.toFixed(3)} mm/px, sella ${rEst.saddle.deltaMm.toFixed(1)}`);
+  const rMeas = analyzeSagittal(withCrank(base.frames, 45), { ...opts, crankMarkerMm: 45 });
+  check('pedivella: distanza misurata usata', rMeas.crankMarker.source === 'measured' && Math.abs(rMeas.mmPerPx - 1.725) < 0.005, rMeas.mmPerPx.toFixed(4));
+  // punti del piede spostati di 2 cm (suola, errori di MediaPipe): la stima della distanza non deve risentirne
+  const shifted = withCrank(base.frames, 45).map((f) => ({ ...f, lm: f.lm.map((p, i) => ([30, 32].includes(i) ? { ...p, x: p.x + 8, y: p.y - 11 } : p)) }));
+  const rSh = analyzeSagittal(shifted, opts);
+  check('pedivella: stima robusta a uno scostamento costante del piede', Math.abs(rSh.crankMarker.distMm - 45) < 3, rSh.crankMarker.distMm.toFixed(1));
+}
+
 // --- picco del ginocchio con rumore: l'errore sistematico verso "più esteso" si riduce
 {
   let bias = 0;
@@ -54,7 +70,7 @@ for (const yaw of [8, 15]) {
 
 // --- mosso misurato dagli adesivi
 {
-  const fr = withCrank(base.frames).map((f) => ({ ...f, mk: { hits: 7, expected: 7, blur: { spindle: 20 } } }));
+  const fr = withCrank(base.frames).map((f) => ({ ...f, mk: { hits: 7, expected: 7, blur: { crank: 20 } } }));
   const r = analyzeSagittal(fr, opts);
   check('mosso: 20 px ≈ 35 mm segnalati', r.quality.blurBad && Math.abs(r.quality.blurMm - 20 * r.mmPerPx) < 0.1, r.quality.blurMm.toFixed(1));
 }
@@ -76,18 +92,18 @@ for (const yaw of [8, 15]) {
   const lm = Array.from({ length: 33 }, () => ({ x: 0, y: 0, v: 0.9 }));
   lm[26] = { x: 100, y: 40, v: 0.9 }; lm[28] = { x: 100, y: 120, v: 0.9 };
   lm[30] = { x: 80, y: 150, v: 0.9 }; lm[32] = { x: 130, y: 150, v: 0.9 };
-  const plan = markerPlan('side', 'right').filter((m) => ['knee', 'ankle', 'spindle'].includes(m.key));
+  const plan = markerPlan('side', 'right').filter((m) => ['knee', 'ankle', 'crank'].includes(m.key));
   // pedivella (più lontana dal ginocchio) in 115,150 e caviglia in 102,122; il punto stimato della caviglia è
   // ambiguo, lo scambio va corretto
   const r = refineWithMarkers(img([{ x: 100, y: 42, rx: 3, ry: 3 }, { x: 102, y: 122, rx: 3, ry: 3 }, { x: 115, y: 150, rx: 3, ry: 3 }]), 1, lm, plan, target);
-  check('adesivi: caviglia e pedivella assegnate bene', Math.abs(r.lm[28].y - 122) < 1 && Math.abs(r.extra.spindle.x - 115) < 1, JSON.stringify({ a: r.lm[28], s: r.extra.spindle }));
+  check('adesivi: caviglia e pedivella assegnate bene', Math.abs(r.lm[28].y - 122) < 1 && Math.abs(r.extra.crank.x - 115) < 1, JSON.stringify({ a: r.lm[28], s: r.extra.crank }));
   // posa sbagliata: il punto della caviglia cade sull'adesivo della pedivella e viceversa → scambio corretto
   const lmSw = lm.slice(); lmSw[28] = { x: 112, y: 146, v: 0.9 }; lmSw[30] = { x: 90, y: 124, v: 0.9 }; lmSw[32] = { x: 110, y: 124, v: 0.9 };
   const rs = refineWithMarkers(img([{ x: 100, y: 42, rx: 3, ry: 3 }, { x: 102, y: 122, rx: 3, ry: 3 }, { x: 115, y: 150, rx: 3, ry: 3 }]), 1, lmSw, plan, target);
-  check('adesivi: scambio caviglia/pedivella corretto', Math.abs(rs.lm[28].y - 122) < 1 && Math.abs(rs.extra.spindle.y - 150) < 1, JSON.stringify({ a: rs.lm[28], s: rs.extra.spindle }));
+  check('adesivi: scambio caviglia/pedivella corretto', Math.abs(rs.lm[28].y - 122) < 1 && Math.abs(rs.extra.crank.y - 150) < 1, JSON.stringify({ a: rs.lm[28], s: rs.extra.crank }));
   // adesivo mosso: allungato in orizzontale
   const rb = refineWithMarkers(img([{ x: 100, y: 42, rx: 3, ry: 3 }, { x: 102, y: 122, rx: 3, ry: 3 }, { x: 115, y: 150, rx: 9, ry: 3 }]), 1, lm, plan, target);
-  check('adesivi: mosso misurato dalla forma', rb.blur.spindle > 8 && rb.blur.spindleRel > 1.2, `${rb.blur.spindle.toFixed(1)} px, rel ${rb.blur.spindleRel.toFixed(2)}`);
+  check('adesivi: mosso misurato dalla forma', rb.blur.crank > 8 && rb.blur.crankRel > 1.2, `${rb.blur.crank.toFixed(1)} px, rel ${rb.blur.crankRel.toFixed(2)}`);
   // tracciamento: un oggetto dello stesso colore compare lontano dalla traiettoria → scartato
   const tr = createMarkerTracker();
   const kneeOnly = plan.filter((m) => m.key === 'knee');
@@ -95,6 +111,16 @@ for (const yaw of [8, 15]) {
   for (let i = 0; i < 3; i++) refineWithMarkers(img([{ x: 100 + i * 4, y: 42, rx: 3, ry: 3 }]), 1, lmFar, kneeOnly, target, tr);
   const rj = refineWithMarkers(img([{ x: 93, y: 44, rx: 3, ry: 3 }]), 1, lmFar, kneeOnly, target, tr);
   check('adesivi: salto incoerente scartato', rj.hits === 0 && tr.jumps === 1, `hits ${rj.hits}, salti ${tr.jumps}`);
+}
+
+// --- preset verde: verde fluo e verdi da ufficio sì, pelle e altri colori no
+{
+  const patch = (rgb) => { const data = new Uint8ClampedArray(20 * 20 * 4); for (let i = 0; i < 400; i++) { data.set([...rgb, 255], i * 4); } return { width: 20, height: 20, data }; };
+  const t = makeTarget({ h: MARKER_PRESETS.green.h, tol: MARKER_PRESETS.green.tol });
+  const yes = [[150, 255, 60], [60, 230, 70], [40, 160, 70]].every((c) => findMarker(patch(c), 10, 10, 8, t));
+  const no = [[224, 172, 140], [170, 110, 75], [240, 220, 40], [40, 170, 230]].every((c) => !findMarker(patch(c), 10, 10, 8, t));
+  check('preset verde: riconosce verde fluo e verdi brillanti', yes);
+  check('preset verde: ignora pelle, giallo e azzurro', no);
 }
 
 // --- coerenza DX/SX

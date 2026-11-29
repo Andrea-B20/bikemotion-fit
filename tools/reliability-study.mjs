@@ -105,6 +105,7 @@ function sessionErrors(markers, pb) {
     if (markers && MK_SD[k]) e[k] = { bias: v2(MK_SD[k]), phase: k === 'hip' ? { x: 4, y: 9 } : { x: 0, y: 0 }, phase0: rnd() * 360, jit: 1.5 };
   }
   e.crank = v2(2);
+  e.crankD = U(30, 50); // distanza adesivo–perno, non comunicata all'app (la stima da sola)
   return e;
 }
 
@@ -140,7 +141,8 @@ function shoot(r, h, c, { side = 'right', markers = false, crankSticker = marker
     const f = { t, lm };
     if (markers) {
       f.mk = { hits: crankSticker ? 7 : 6, expected: 7 };
-      if (crankSticker) f.extra = { spindle: toPx(add(near.spindle, add(err.crank, v2(1.5)))) };
+      // adesivo sulla faccia esterna della pedivella a err.crankD mm dal perno, verso il movimento centrale
+      if (crankSticker) f.extra = { crank: toPx(add(mul(near.spindle, 1 - err.crankD / CRANK), add(err.crank, v2(1.5)))) };
     }
     frames.push(f);
   }

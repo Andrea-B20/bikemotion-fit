@@ -16,7 +16,7 @@ const SIDE_POINTS = [
   { key: 'troch', title: 'Anca', tech: 'grande trocantere', where: 'L\'osso sul fianco che si muove ruotando la gamba', caption: 'Anca: appoggia le dita sul fianco e ruota la gamba in dentro e in fuori. L\'osso che senti muoversi è il punto giusto.' },
   { key: 'knee', title: 'Ginocchio', tech: 'epicondilo laterale del femore', where: 'L\'osso esterno, appena sopra la piega', caption: 'Ginocchio: con il pedale in avanti, cerca l\'osso sul lato esterno, appena sopra la piega del ginocchio.' },
   { key: 'ankle', title: 'Caviglia', tech: 'malleolo laterale', where: 'L\'osso tondo all\'esterno della caviglia', caption: 'Caviglia: l\'osso tondo che sporge all\'esterno. Va bene anche sopra il calzino.' },
-  { key: 'crank', title: 'Pedivella', tech: 'perno del pedale', where: 'Sulla faccia esterna, sopra il perno del pedale', caption: 'Pedivella: l\'ultimo adesivo va sulla bici. Mettilo sulla faccia esterna della pedivella, proprio sopra il perno del pedale.' },
+  { key: 'crank', title: 'Pedivella', tech: 'faccia esterna della pedivella', where: 'Fuori dalla pedivella, 3–5 cm prima del pedale', caption: 'Pedivella: l\'ultimo adesivo va sulla bici. Mettilo fuori dalla pedivella, al centro, tre o quattro dita prima del pedale. Non sopra il pedale: lì lo coprono pedale e scarpa.' },
 ];
 const FRONT_POINTS = [
   { key: 'asis', title: 'Bacino', tech: 'spina iliaca anteriore', where: 'Le due punte ossee davanti, ai lati della pancia', caption: 'Ora la vista da davanti. Bacino: le due punte ossee davanti, ai lati della pancia, all\'altezza della cintura. Un adesivo per lato.' },
@@ -84,7 +84,7 @@ const SIDE_LM = {
   troch: P(SIDE.H.x, SIDE.H.y),
   knee: P(lerp(SIDE.K.x, SIDE.H.x, 0.07), lerp(SIDE.K.y, SIDE.H.y, 0.07)),
   ankle: P(SIDE.A.x + 2, SIDE.A.y + 4),
-  crank: P(SIDE.spindle.x, SIDE.spindle.y),
+  crank: P(lerp(BB.x, SIDE.spindle.x, 0.7), lerp(BB.y, SIDE.spindle.y, 0.7)),
 };
 
 // vista frontale

@@ -161,23 +161,54 @@ export function analyzeSagittal(frames, opts = {}) {
   const idx = sideIndices(side);
   let P = extractPoints(frames, idx, fps);
   for (const p of P) p.spindle = p.heel && p.foot ? add(p.heel, mul(sub(p.foot, p.heel), SPINDLE_RATIO)) : null;
-  // adesivo sulla testa del 5° metatarso (vicino al perno del pedale): se presente sostituisce la stima dal piede
-  const markerSpindle = frames.filter((f) => f.extra?.spindle).length > 0.5 * frames.length;
-  if (markerSpindle) {
-    const sp = smoothPoints(frames.map((f) => f.extra?.spindle ?? null), fps);
-    sp.forEach((q, i) => { if (q) P[i].spindle = q; });
-  }
+  // adesivo sulla faccia esterna della pedivella, 3–5 cm dal pedale verso il centro (dove pedale e scarpa
+  // non lo coprono): è un punto rigido sulla pedivella, quindi descrive un cerchio esatto attorno al movimento centrale
+  const markerCrank = frames.filter((f) => f.extra?.crank).length > 0.5 * frames.length;
+  if (markerCrank) smoothPoints(frames.map((f) => f.extra?.crank ?? null), fps).forEach((q, i) => { P[i].crankMk = q; });
 
-  // sbieco: il cerchio della pedivella appare come un'ellisse. Con l'adesivo sulla pedivella il punto è
-  // rigido sul cerchio e il rapporto tra gli assi misura l'angolo; senza, la caviglia che ruota deforma
-  // la traiettoria del piede di qualche % e si segnalano solo gli sbiechi grandi.
-  const Praw = P;
-  const yaw = estimateYaw(P.map((p) => p.spindle), markerSpindle);
+  // sbieco: il cerchio della pedivella appare come un'ellisse. Con l'adesivo sulla pedivella il rapporto tra
+  // gli assi misura l'angolo; senza, la caviglia che ruota deforma la traiettoria del piede di qualche % e si
+  // segnalano solo gli sbiechi grandi.
+  let Praw = P;
+  const yaw = estimateYaw(P.map((p) => (markerCrank ? p.crankMk : p.spindle)), markerCrank);
   if (yaw.correct) P = P.map((p) => stretchPoints(p, yaw));
-  if (yaw.deg != null && yaw.deg > (markerSpindle ? 10 : 20)) {
+  if (yaw.deg != null && yaw.deg > (markerCrank ? 10 : 20)) {
     warnings.push({ level: 'warn', text: `La telecamera era di sbieco di circa ${yaw.deg.toFixed(0)}° rispetto alla bici${yaw.correct ? ' (valori corretti, ma con meno precisione)' : ''}. Rifai la ripresa con il telefono parallelo alla bici.` });
   } else if (yaw.correct && yaw.deg >= 3) {
     warnings.push({ level: 'info', text: `Ripresa leggermente di sbieco (${yaw.deg.toFixed(0)}°): angoli corretti in automatico.` });
+  }
+
+  // perno del pedale dall'adesivo della pedivella: sta sulla stessa retta dal movimento centrale, più lontano
+  // di L / (L − d), con d = distanza adesivo–perno. Se d non è stata misurata la si stima dai punti del piede:
+  // la loro proiezione sulla direzione della pedivella, mediata su giri interi, annulla gli scostamenti costanti
+  // (suola, errori di MediaPipe) e dà il raggio del perno.
+  let crankMarker = null;
+  if (markerCrank) {
+    const c0 = fitCircle(P.map((p) => p.crankMk));
+    if (c0 && c0.coverage >= 0.75 && c0.relResidual < 0.1) {
+      const bb0 = { x: c0.cx, y: c0.cy };
+      const dIn = opts.crankMarkerMm;
+      let ratio, source;
+      if (Number.isFinite(dIn) && dIn >= 0 && dIn < 0.6 * crankLengthMm) { ratio = crankLengthMm / (crankLengthMm - dIn); source = 'measured'; }
+      else {
+        const proj = P.map((p) => {
+          if (!p.crankMk || !p.spindle) return null;
+          const r = dist(p.crankMk, bb0);
+          return r > 0 ? dot(sub(p.spindle, bb0), sub(p.crankMk, bb0)) / r : null;
+        });
+        ratio = mean(proj) / c0.r; source = 'estimated';
+        const dEst = crankLengthMm * (1 - 1 / ratio);
+        if (!(dEst > -15 && dEst < 90)) { ratio = crankLengthMm / (crankLengthMm - 40); source = 'default'; }
+        ratio = Math.max(1, ratio);
+      }
+      const ext = (pt) => (pt ? add(bb0, mul(sub(pt, bb0), ratio)) : null);
+      P = P.map((p) => ({ ...p, spindle: ext(p.crankMk) }));
+      const rawBB = yaw.correct ? { x: yaw.cx, y: yaw.cy } : bb0;
+      Praw = Praw.map((p) => ({ ...p, spindle: p.crankMk ? add(rawBB, mul(sub(p.crankMk, rawBB), ratio)) : null }));
+      crankMarker = { ratio, distMm: crankLengthMm * (1 - 1 / ratio), source };
+      if (source === 'estimated') warnings.push({ level: 'info', text: `Adesivo della pedivella a circa ${crankMarker.distMm.toFixed(0)} mm dal perno del pedale (stimato). Se misuri questa distanza con il righello e la inserisci nelle impostazioni, le misure in mm diventano più precise.` });
+      if (source === 'default') warnings.push({ level: 'warn', text: 'Non riesco a stimare la distanza tra l\'adesivo della pedivella e il perno del pedale: uso 40 mm. Misurala con il righello e inseriscila nelle impostazioni.' });
+    }
   }
 
   // direzione di marcia: le spalle stanno davanti alle anche
@@ -362,7 +393,7 @@ export function analyzeSagittal(frames, opts = {}) {
   };
 
   // ---- mosso: allungamento degli adesivi di pedivella e caviglia (solo con adesivi)
-  const blurPx = median(frames.map((f) => f.mk?.blur?.spindle ?? f.mk?.blur?.ankle ?? null));
+  const blurPx = median(frames.map((f) => f.mk?.blur?.crank ?? f.mk?.blur?.ankle ?? null));
   const blurMm = k && Number.isFinite(blurPx) ? blurPx * k : null;
   const blurBad = blurMm != null && blurMm > 30;
   if (blurMm != null && blurMm > 15) warnings.push({ level: blurBad ? 'warn' : 'info', text: `Il piede risulta mosso di circa ${blurMm.toFixed(0)} mm per fotogramma: ${blurBad ? 'gli adesivi del piede possono sfuggire. ' : ''}Aggiungi luce (il telefono accorcia l'esposizione) per immagini più nitide.` });
@@ -386,14 +417,14 @@ export function analyzeSagittal(frames, opts = {}) {
   };
 
   return {
-    view: 'side', side, facing, fps, nFrames: n, detectionRate, markerSpindle, markerCoverage: markerCoverage(frames),
+    view: 'side', side, facing, fps, nFrames: n, detectionRate, markerCrank, crankMarker, markerCoverage: markerCoverage(frames),
     circle, circleSource, bb, mmPerPx, scaleSource, crankLengthMm, seatTubeDeg, crankBased,
     points: Praw, pointsCorrected: yaw.correct ? P : null, yaw, series: S, cycles, metrics: M, curves, saddle, body,
     events: {
       maxExt: pickFrame('kneeExtFrame'), bdc: pickFrame('bdcFrame'), three: pickFrame('threeFrame'),
       tdc: pickFrame('tdcFrame'), hipMin: pickFrame('hipMinFrame'),
     },
-    quality: { warnings, detectionRate, circleRel: circle?.relResidual ?? null, coverage: circle?.coverage ?? null, thighCV, cyclesUsed: cycles.length, sideScore: sideInfo.score, yawDeg: yaw.deg, yawBad: yaw.deg != null && yaw.deg > (markerSpindle ? 10 : 20), blurMm, blurBad },
+    quality: { warnings, detectionRate, circleRel: circle?.relResidual ?? null, coverage: circle?.coverage ?? null, thighCV, cyclesUsed: cycles.length, sideScore: sideInfo.score, yawDeg: yaw.deg, yawBad: yaw.deg != null && yaw.deg > (markerCrank ? 10 : 20), blurMm, blurBad },
   };
 }
 

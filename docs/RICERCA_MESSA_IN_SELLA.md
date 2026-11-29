@@ -254,12 +254,18 @@ perché la media su molti cicli lo annulla, mentre gli errori **sistematici** pe
 
 Per questo l'app:
 
-- **Sbieco**: con l'adesivo sulla **pedivella, sopra il perno del pedale** (un punto rigido sul cerchio) adatta
-  un'ellisse al percorso del pedale. Il rapporto tra gli assi è il coseno dell'angolo di sbieco: fino a 30°
+- **Sbieco**: con l'adesivo sulla **faccia esterna della pedivella, 3–5 cm dal pedale verso il centro** (un punto
+  rigido sul cerchio; sopra il perno non va bene perché, vista di lato, l'estremità della pedivella è coperta
+  dal pedale e dalla scarpa) adatta un'ellisse al percorso dell'adesivo. Il rapporto tra gli assi è il coseno dell'angolo di sbieco: fino a 30°
   i punti vengono riportati nel piano della bici (errore residuo < 0,1° sul sintetico), oltre 10° la ripresa
   è segnalata da rifare e i margini di errore si allargano di un livello. Senza adesivi la traiettoria del
   piede non è rigida (la caviglia ruota) e lo sbieco viene solo segnalato oltre 20°. Il vecchio controllo sul
   residuo del cerchio non scattava mai (0,022 a 20° contro una soglia di 0,12).
+- **Perno del pedale dall'adesivo della pedivella**: il perno sta sulla stessa retta dal movimento centrale,
+  più lontano di L / (L − d), con L = lunghezza della pedivella e d = distanza adesivo–perno. Se d non è
+  misurata con il righello la si stima proiettando i punti del piede sulla direzione della pedivella e
+  facendone la media su giri interi: gli scostamenti costanti (suola, errori della posa) si annullano. Sul
+  ciclista sintetico l'errore è < 3 mm anche con i punti del piede spostati di 2 cm.
 - **Picco del ginocchio**: la massima estensione è il vertice di una parabola ai minimi quadrati sui
   fotogrammi a ±35° di pedivella dal minimo. Il minimo grezzo di una serie rumorosa è sempre troppo basso
   (con 14 mm di tremolio −1,4°, cioè sella da abbassare per errore); con la parabola l'errore scende a −0,5/−0,8°.
