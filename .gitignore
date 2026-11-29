@@ -1,0 +1,5 @@
+.cert/
+.impeccable/
+.claude/
+.DS_Store
+node_modules/

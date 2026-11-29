@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>BikeMotion Fit Mobile</title>
+  <meta name="description" content="Messa in sella con la fotocamera del telefono: riprese guidate e analisi della posizione." />
+  <meta name="theme-color" content="#0b0d12" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="BikeMotion" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon-180.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="app.css" />
+</head>
+<body>
+
+<!-- ============================================================ HOME -->
+<section class="screen active" id="s-home">
+  <div class="pad">
+    <header class="hero">
+      <img src="icon.svg" alt="" width="56" height="56" />
+      <h1>BikeMotion Fit</h1>
+      <p>Messa in sella con la fotocamera del telefono: tre riprese guidate, analisi di angoli e misure, indicazioni su cosa regolare.</p>
+    </header>
+    <button class="btn primary block" data-go="s-setup">Nuova messa in sella</button>
+
+    <div class="howto">
+      <div><span>1</span><b>Prepara</b><small>abbigliamento, adesivi, bici in bolla</small></div>
+      <div><span>2</span><b>3 riprese guidate</b><small>lato destro, lato sinistro, frontale</small></div>
+      <div><span>3</span><b>Report</b><small>altezza sella, busto, ginocchia, asimmetrie</small></div>
+    </div>
+
+    <button class="btn block" data-go="s-level">Livella: bici e sella</button>
+
+    <h2 class="h2">Sessioni salvate</h2>
+    <div id="sessions" class="list"><p class="muted">Nessuna sessione salvata.</p></div>
+
+    <p class="muted small install" id="install-hint">Per usarla come un'app: menu Condividi → <b>Aggiungi alla schermata Home</b>. I video restano sul telefono, nessun caricamento online.</p>
+  </div>
+</section>
+
+<!-- ============================================================ SETUP -->
+<section class="screen" id="s-setup">
+  <nav class="topnav"><button class="back" data-go="s-home" aria-label="Indietro">‹</button><span>Impostazioni</span><i></i></nav>
+  <div class="pad">
+    <label class="field">Disciplina<select id="profile"></select></label>
+    <label class="field">Intensità durante le riprese
+      <select id="intensity">
+        <option value="high">Soglia / ritmo gara</option>
+        <option value="low">Endurance / Z2</option>
+      </select>
+    </label>
+    <label class="field">Lunghezza pedivella (mm)<input id="crank" type="number" inputmode="decimal" value="172.5" step="2.5" /></label>
+    <label class="field">Durata di ogni ripresa
+      <select id="duration"><option value="15">15 secondi</option><option value="20" selected>20 secondi</option><option value="30">30 secondi</option></select>
+    </label>
+    <div class="field">Adesivi sui punti anatomici
+      <div class="swatches" id="marker-mode">
+        <button data-m="none" class="active">Nessuno</button>
+      </div>
+      <small class="muted">Più precisione: l'app aggancia i punti agli adesivi di questo colore.</small>
+    </div>
+    <label class="toggle"><input type="checkbox" id="voice" checked /><span>Guida vocale</span><small>Ti dice cosa sistemare mentre sei in sella</small></label>
+    <label class="toggle"><input type="checkbox" id="auto" checked /><span>Avvio automatico</span><small>Registra da sola quando l'inquadratura è corretta</small></label>
+    <button class="btn primary block" data-go="s-prep">Avanti</button>
+  </div>
+</section>
+
+<!-- ============================================================ PREPARAZIONE -->
+<section class="screen" id="s-prep">
+  <nav class="topnav"><button class="back" data-go="s-setup" aria-label="Indietro">‹</button><span>Preparazione</span><i></i></nav>
+  <div class="pad">
+    <p class="muted">Una buona preparazione vale più di qualunque algoritmo. Spunta le voci man mano.</p>
+
+    <details class="prep" open>
+      <summary><input type="checkbox" /> <b>Abbigliamento</b></summary>
+      <ul>
+        <li>Body o pantaloncini e maglia <b>aderenti</b>: niente giacche o pantaloni larghi che nascondono anche e ginocchia.</li>
+        <li>Colori che <b>contrastano con lo sfondo</b> (es. scuro su parete chiara).</li>
+        <li>Calzini di colore diverso dalle scarpe; scarpe e tacchette che usi sempre.</li>
+        <li>Capelli raccolti, niente zaino o borraccia sulla schiena.</li>
+      </ul>
+    </details>
+
+    <details class="prep">
+      <summary><input type="checkbox" /> <b>Adesivi sui punti anatomici</b> <em>consigliato</em></summary>
+      <p>Adesivi rotondi di 1,5–2 cm, colore fluo diverso da vestiti e sfondo, su <b>entrambi i lati</b>. Si trovano palpando le sporgenze ossee:</p>
+      <div class="diagrams">
+        <svg viewBox="0 0 220 200" class="diagram" aria-label="Punti laterali">
+          <g fill="none" stroke="#2f3646" stroke-width="3" stroke-linecap="round">
+            <circle cx="45" cy="160" r="32"/><circle cx="180" cy="160" r="32"/>
+            <path d="M45 160l40-60h65l30 60M85 100l-8-14h-14M110 160l40-60M150 100l5-14h12"/>
+          </g>
+          <g stroke="#8b93a3" stroke-width="7" stroke-linecap="round" fill="none">
+            <path d="M88 82 L135 42"/><path d="M135 42 L150 70 L165 82"/><path d="M88 82 L125 112 L112 150"/><path d="M104 150 L124 152"/>
+          </g>
+          <circle cx="140" cy="30" r="10" fill="#8b93a3"/>
+          <g fill="#5cff3a" stroke="#0b0d12" stroke-width="1.5">
+            <circle cx="135" cy="42" r="5"/><circle cx="150" cy="70" r="5"/><circle cx="165" cy="82" r="5"/>
+            <circle cx="88" cy="82" r="5"/><circle cx="125" cy="112" r="5"/><circle cx="112" cy="150" r="5"/><circle cx="121" cy="152" r="4"/>
+          </g>
+          <g font-size="9" fill="#c9ced8" font-family="Inter, sans-serif">
+            <text x="150" y="40">1</text><text x="157" y="64">2</text><text x="172" y="80">3</text><text x="66" y="80">4</text><text x="131" y="114">5</text><text x="95" y="160">6</text><text x="126" y="165">7</text>
+          </g>
+        </svg>
+        <svg viewBox="0 0 140 200" class="diagram" aria-label="Punti frontali">
+          <g stroke="#8b93a3" stroke-width="8" stroke-linecap="round" fill="none">
+            <path d="M48 40 L92 40 L86 95 L54 95 Z"/><path d="M58 95 L52 140 L56 185"/><path d="M82 95 L88 140 L84 185"/>
+          </g>
+          <circle cx="70" cy="22" r="11" fill="#8b93a3"/>
+          <g fill="#5cff3a" stroke="#0b0d12" stroke-width="1.5">
+            <circle cx="56" cy="92" r="5"/><circle cx="84" cy="92" r="5"/><circle cx="52" cy="140" r="5"/><circle cx="88" cy="140" r="5"/><circle cx="56" cy="182" r="5"/><circle cx="84" cy="182" r="5"/>
+          </g>
+          <g font-size="9" fill="#c9ced8" font-family="Inter, sans-serif"><text x="30" y="95">8</text><text x="28" y="143">9</text><text x="30" y="186">10</text></g>
+        </svg>
+      </div>
+      <ol class="points">
+        <li><b>Acromion</b>: la punta ossea della spalla.</li>
+        <li><b>Epicondilo laterale del gomito</b>: la sporgenza esterna del gomito.</li>
+        <li><b>Stiloide dell'ulna</b>: l'osso sporgente del polso, lato mignolo.</li>
+        <li><b>Grande trocantere</b>: la sporgenza ossea sul fianco; si sente muovere ruotando la gamba.</li>
+        <li><b>Epicondilo laterale del femore</b>: sul lato esterno del ginocchio, all'altezza dell'articolazione (pedivella a ore 3).</li>
+        <li><b>Malleolo laterale</b>: l'osso esterno della caviglia.</li>
+        <li><b>5° metatarso</b>: sulla scarpa, lato esterno, nel punto più largo del piede (vicino alla tacchetta).</li>
+        <li>Vista frontale: <b>spina iliaca anteriore</b>, la sporgenza del bacino davanti (sx e dx).</li>
+        <li>Vista frontale: <b>centro della rotula</b> (sx e dx).</li>
+        <li>Vista frontale: <b>centro della caviglia</b> davanti, tra i due malleoli (sx e dx).</li>
+      </ol>
+      <p class="muted small">Gli adesivi vanno messi stando in sella, con la pedivella a ore 3 per il ginocchio. Gli angoli con gli adesivi seguono la convenzione del bike fitting (trocantere, epicondilo, malleolo).</p>
+    </details>
+
+    <details class="prep">
+      <summary><input type="checkbox" /> <b>Bici e rulli</b></summary>
+      <ul>
+        <li>Bici fissata sul rullo con le <b>ruote in bolla</b> (usa la livella dell'app sul tubo orizzontale o sulla sella).</li>
+        <li>Mani nella posizione che vuoi valutare (di solito sulle leve; in crono sulle protesi).</li>
+        <li>Annota altezza sella attuale e lunghezza pedivella.</li>
+      </ul>
+    </details>
+
+    <details class="prep">
+      <summary><input type="checkbox" /> <b>Ambiente e luce</b></summary>
+      <ul>
+        <li>Luce abbondante e diffusa davanti al ciclista; <b>niente finestre alle spalle</b> (controluce).</li>
+        <li>Sfondo il più possibile uniforme, senza altre persone nell'inquadratura.</li>
+        <li>Almeno 2,5–3 m liberi di lato e davanti alla bici.</li>
+      </ul>
+    </details>
+
+    <details class="prep">
+      <summary><input type="checkbox" /> <b>Telefono</b></summary>
+      <ul>
+        <li>Treppiede o appoggio stabile: <b>niente telefono in mano</b>.</li>
+        <li>Riprese laterali: telefono in orizzontale all'altezza della sella. Frontale: in verticale all'altezza delle ginocchia.</li>
+        <li>Pulisci l'obiettivo, attiva "Non disturbare", batteria sopra il 30%.</li>
+      </ul>
+    </details>
+
+    <details class="prep">
+      <summary><input type="checkbox" /> <b>Riscaldamento</b></summary>
+      <ul><li>5–10 minuti di pedalata prima delle riprese, poi mantieni l'intensità scelta e una cadenza di 80–95 rpm.</li></ul>
+    </details>
+
+    <button class="btn primary block" id="start-shots">Inizia le riprese</button>
+  </div>
+</section>
+
+<!-- ============================================================ RIPRESA -->
+<section class="screen cam" id="s-shot">
+  <div class="cam-stage" id="cam-stage">
+    <div class="cam-box" id="cam-box">
+      <video id="cam" playsinline muted autoplay></video>
+      <canvas id="cam-ov"></canvas>
+    </div>
+  </div>
+
+  <div class="cam-top">
+    <button class="icon-btn" id="shot-close" aria-label="Chiudi">✕</button>
+    <div class="shot-title"><small id="shot-step">Ripresa 1 di 3</small><b id="shot-name">Lato destro</b></div>
+    <button class="icon-btn" id="voice-toggle" aria-label="Voce">🔊</button>
+  </div>
+
+  <div class="instruction" id="instruction">Avvio fotocamera…</div>
+  <div class="checks" id="checks"></div>
+
+  <div class="cam-bottom">
+    <button class="text-btn" id="shot-skip">Salta</button>
+    <button class="rec-btn" id="rec-btn" aria-label="Registra"><svg viewBox="0 0 80 80"><circle class="track" cx="40" cy="40" r="36"/><circle class="prog" id="rec-prog" cx="40" cy="40" r="36"/></svg><span></span></button>
+    <button class="text-btn" id="marker-cal" hidden>Tara colore</button>
+  </div>
+
+  <div class="countdown" id="countdown" hidden></div>
+
+  <!-- istruzioni di posizionamento -->
+  <div class="sheet" id="shot-intro">
+    <div class="sheet-card">
+      <svg viewBox="0 0 200 170" class="topview" id="topview"></svg>
+      <h3 id="intro-title">Lato destro</h3>
+      <p id="intro-text"></p>
+      <button class="btn primary block" id="intro-ok">Telefono posizionato</button>
+    </div>
+  </div>
+
+  <!-- revisione clip -->
+  <div class="sheet" id="shot-review" hidden>
+    <div class="sheet-card">
+      <video id="review-video" playsinline muted loop></video>
+      <p id="review-text" class="muted"></p>
+      <div class="row2">
+        <button class="btn" id="review-redo">Rifai</button>
+        <button class="btn primary" id="review-ok">Avanti</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ ELABORAZIONE -->
+<section class="screen" id="s-process">
+  <nav class="topnav"><i></i><span>Analisi</span><i></i></nav>
+  <div class="pad">
+    <p class="muted">L'analisi avviene sul telefono. Tieni lo schermo acceso: ci vuole circa un minuto per ripresa.</p>
+    <div id="proc-list" class="list"></div>
+    <p class="muted small" id="proc-status"></p>
+    <video id="proc-video" playsinline muted class="hidden-video"></video>
+  </div>
+</section>
+
+<!-- ============================================================ RISULTATI -->
+<section class="screen" id="s-results">
+  <nav class="topnav"><button class="back" data-go="s-home" aria-label="Home">‹</button><span>Report</span><button class="back" id="share-btn" aria-label="Condividi">⇪</button></nav>
+  <div class="pad">
+    <div class="summary" id="summary"></div>
+    <div class="card saddle" id="saddle-card"></div>
+    <h2 class="h2">Cosa fare</h2>
+    <ol class="actions" id="actions"></ol>
+    <p class="muted small">Modifica una cosa alla volta, a piccoli passi, e rifai le riprese per verificare. In caso di dolore rivolgiti a un bike fitter o a un professionista sanitario.</p>
+
+    <div class="seg" id="view-tabs"></div>
+    <div id="view-detail"></div>
+
+    <div class="row2 sticky-actions">
+      <button class="btn" id="save-btn">Salva sessione</button>
+      <button class="btn" id="json-btn">Esporta dati</button>
+    </div>
+    <button class="btn block" id="redo-btn">Rifai una ripresa</button>
+  </div>
+</section>
+
+<!-- ============================================================ LIVELLA -->
+<section class="screen" id="s-level">
+  <nav class="topnav"><button class="back" data-go="s-home" aria-label="Indietro">‹</button><span>Livella</span><i></i></nav>
+  <div class="pad center">
+    <p class="muted">Appoggia il telefono sul tubo orizzontale (o sui due assi delle ruote) per mettere la bici in bolla, oppure sulla sella, in asse con la bici, per misurarne l'inclinazione.</p>
+    <div class="bubble"><div class="dot" id="bubble-dot"></div><div class="ring"></div></div>
+    <div class="level-read">
+      <div><small>Inclinazione lungo il telefono</small><b id="lv-long">–</b></div>
+      <div><small>Inclinazione laterale</small><b id="lv-side">–</b></div>
+    </div>
+    <p class="muted small">Sella: per strada di solito tra 0° e −3° (punta leggermente in giù). Il segno dipende dal verso del telefono: punta il bordo superiore verso il manubrio.</p>
+    <button class="btn" id="level-start">Attiva sensori</button>
+  </div>
+</section>
+
+<div class="toast" id="toast" hidden></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

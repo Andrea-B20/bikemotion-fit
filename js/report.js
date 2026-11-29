@@ -1,0 +1,91 @@
+// Report combinato delle tre riprese (lato destro, lato sinistro, frontale).
+import { evaluateSagittal, evaluateFrontal } from './recommendations.js';
+
+const fmt = (v, d = 0) => (Number.isFinite(v) ? v.toFixed(d) : '–');
+
+/**
+ * views: { side_right?: resultSagittal, side_left?: resultSagittal, front?: resultFrontal }
+ */
+export function combineReport(views, profileKey, intensity) {
+  const ev = {};
+  if (views.side_right) ev.side_right = evaluateSagittal(views.side_right, profileKey, intensity);
+  if (views.side_left) ev.side_left = evaluateSagittal(views.side_left, profileKey, intensity);
+  if (views.front) ev.front = evaluateFrontal(views.front);
+
+  const actions = [];
+  const sides = ['side_right', 'side_left'].filter((k) => views[k]);
+  const tag = { side_right: 'DX', side_left: 'SX', front: 'Frontale' };
+
+  // --- altezza sella: unisce i due lati
+  const knee = Object.fromEntries(sides.map((k) => [k, views[k].metrics.kneeExt.mean]));
+  const deltas = sides.map((k) => views[k].saddle?.deltaMm).filter(Number.isFinite);
+  const ranges = sides.map((k) => views[k].saddle?.rangeMm).filter((r) => r && r.every(Number.isFinite));
+  let saddle = null;
+  if (deltas.length) {
+    // intervallo comune ai due lati: la sella deve andare bene per entrambe le gambe
+    const lo = Math.max(...ranges.map((r) => Math.min(...r)));
+    const hi = Math.min(...ranges.map((r) => Math.max(...r)));
+    const common = lo <= hi ? [lo, hi] : null;
+    const avg = deltas.reduce((a, b) => a + b, 0) / deltas.length;
+    // con intervallo comune scegli il valore più vicino a zero al suo interno (modifica minima)
+    const suggested = common ? (lo > 0 ? lo : hi < 0 ? hi : 0) : avg;
+    saddle = { perSide: Object.fromEntries(sides.map((k) => [k, views[k].saddle?.deltaMm])), average: avg, common, suggested };
+  }
+
+  if (sides.length === 2) {
+    const diff = knee.side_right - knee.side_left;
+    // la stima 2D ha errori di 3–9°: sotto i 6° la differenza non è distinguibile dall'errore di misura
+    if (Math.abs(diff) >= 6) {
+      const ext = diff < 0 ? 'destra' : 'sinistra';
+      actions.push({ priority: 2, area: 'Asimmetria gambe', level: 'consider', views: ['DX', 'SX'], text: `La gamba ${ext} risulta più estesa di ${Math.abs(diff).toFixed(0)}° (DX ${fmt(knee.side_right, 1)}°, SX ${fmt(knee.side_left, 1)}°). Prima verifica che le due riprese siano identiche (stessa distanza, altezza e perpendicolarità) e, se possibile, usa gli adesivi. Se la differenza si conferma, le cause tipiche sono dismetria degli arti, tacchette in posizione diversa o bacino ruotato sulla sella: imposta l'altezza perché la gamba ${ext} non superi il range e fai valutare una dismetria prima di usare spessori sotto la tacchetta.` });
+    }
+  }
+
+  if (saddle) {
+    const s = saddle.suggested;
+    const inRange = saddle.common && saddle.common[0] <= 0 && saddle.common[1] >= 0;
+    if (inRange) {
+      actions.push({ priority: 1, area: 'Altezza sella', level: 'ok', views: sides.map((k) => tag[k]), text: `Altezza sella corretta per entrambe le gambe (ginocchio ${sides.map((k) => `${tag[k]} ${fmt(knee[k], 1)}°`).join(', ')}).` });
+    } else {
+      const txt = saddle.common
+        ? `${s > 0 ? 'Alza' : 'Abbassa'} la sella di circa ${Math.abs(s).toFixed(0)} mm (intervallo valido per entrambe le gambe: ${sg(saddle.common[0])} / ${sg(saddle.common[1])} mm).`
+        : `${saddle.average > 0 ? 'Alza' : 'Abbassa'} la sella di circa ${Math.abs(saddle.average).toFixed(0)} mm (media dei due lati). Non esiste un'altezza che porti entrambe le gambe nel range: vedi asimmetria.`;
+      actions.push({ priority: 1, area: 'Altezza sella', level: 'action', views: sides.map((k) => tag[k]), text: `${txt} Procedi a passi di 3–5 mm e rifai la ripresa.` });
+    }
+  }
+
+  // --- altre raccomandazioni laterali: unisce quelle uguali dei due lati
+  const merged = new Map();
+  for (const k of sides) {
+    for (const r of ev[k].recommendations) {
+      if (r.area === 'Altezza sella') continue;
+      const key = r.area + '|' + r.level;
+      if (merged.has(key)) merged.get(key).views.push(tag[k]);
+      else merged.set(key, { ...r, views: [tag[k]] });
+    }
+  }
+  actions.push(...merged.values());
+
+  if (ev.front) for (const r of ev.front.recommendations) actions.push({ ...r, views: ['Frontale'] });
+
+  // --- incroci tra viste
+  const pel = views.front?.pelvis?.range;
+  const highSaddle = sides.some((k) => views[k].metrics.kneeExt.mean < (intensity === 'low' ? 33 : 30));
+  if (pel > 6 && highSaddle) {
+    actions.push({ priority: 1, area: 'Conferma incrociata', level: 'action', views: ['Frontale', ...sides.map((k) => tag[k])], text: 'Il bacino oscilla in vista frontale e il ginocchio si estende troppo in vista laterale: due segnali concordi di sella troppo alta.' });
+  }
+
+  actions.sort((a, b) => a.priority - b.priority || levelRank(a.level) - levelRank(b.level));
+
+  // --- riepilogo
+  const allItems = Object.values(ev).flatMap((e) => e.items);
+  const summary = {
+    ok: allItems.filter((i) => i.status === 'ok').length,
+    out: allItems.filter((i) => i.status === 'low' || i.status === 'high').length,
+    toDo: actions.filter((a) => a.level === 'action').length,
+  };
+  return { evaluations: ev, actions, saddle, knee, summary };
+}
+
+const levelRank = (l) => ({ action: 0, consider: 1, info: 2, ok: 3 }[l] ?? 4);
+const sg = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(0)}`;

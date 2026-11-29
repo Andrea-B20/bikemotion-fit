@@ -1,0 +1,502 @@
+// Motore di analisi: dalla sequenza di landmark (pixel) ai parametri della messa in sella.
+// Nessuna dipendenza dal DOM.
+import {
+  LM, sideIndices, angleAt, elevation, fitCircle, fillGaps, savgol, dist, sub, add, mul, dot, norm,
+  stats, median, mean, findPeaks, RAD, wrap360, percentile,
+} from './geometry.js';
+
+/** Quota della testa del 1° metatarso (≈ perno pedale) lungo il segmento tallone→punta. */
+export const SPINDLE_RATIO = 0.70;
+const VIS_MIN = 0.3;
+
+/**
+ * frames: [{ t: secondi, lm: [{x,y,v}] (33 landmark in pixel) | null }]
+ */
+export function detectSide(frames) {
+  const keys = ['shoulder', 'hip', 'knee', 'ankle', 'heel', 'foot', 'elbow', 'wrist'];
+  const score = { left: 0, right: 0 };
+  for (const side of ['left', 'right']) {
+    const idx = sideIndices(side);
+    let s = 0, n = 0;
+    for (const f of frames) {
+      if (!f.lm) continue;
+      for (const k of keys) { s += f.lm[idx[k]]?.v ?? 0; n++; }
+    }
+    score[side] = n ? s / n : 0;
+  }
+  return { side: score.left >= score.right ? 'left' : 'right', score };
+}
+
+/**
+ * Corregge gli scambi di etichetta tra gamba destra e sinistra (frequenti nelle riprese laterali,
+ * quando le gambe si incrociano): per ogni fotogramma sceglie l'assegnazione più coerente con la
+ * traiettoria prevista (velocità costante) dei fotogrammi precedenti.
+ */
+const LEG_PAIRS = [[LM.L_KNEE, LM.R_KNEE], [LM.L_ANKLE, LM.R_ANKLE], [LM.L_HEEL, LM.R_HEEL], [LM.L_FOOT, LM.R_FOOT]];
+export function fixLegSwaps(frames) {
+  let prev = null, prev2 = null, swaps = 0;
+  const out = frames.map((f) => {
+    if (!f.lm) { prev2 = prev = null; return f; }
+    let lm = f.lm;
+    if (prev) {
+      const pred = (i) => (prev2 ? { x: 2 * prev[i].x - prev2[i].x, y: 2 * prev[i].y - prev2[i].y } : prev[i]);
+      let same = 0, swap = 0;
+      for (const [a, b] of LEG_PAIRS) {
+        const pa = pred(a), pb = pred(b);
+        same += dist(lm[a], pa) + dist(lm[b], pb);
+        swap += dist(lm[b], pa) + dist(lm[a], pb);
+      }
+      if (swap < 0.5 * same) {
+        lm = lm.slice();
+        for (const [a, b] of LEG_PAIRS) [lm[a], lm[b]] = [lm[b], lm[a]];
+        swaps++;
+      }
+    }
+    prev2 = prev; prev = lm;
+    return lm === f.lm ? f : { ...f, lm };
+  });
+  return { frames: out, swaps };
+}
+
+function estimateFps(frames) {
+  const dts = [];
+  for (let i = 1; i < frames.length; i++) dts.push(frames[i].t - frames[i - 1].t);
+  const dt = median(dts);
+  return dt > 0 ? 1 / dt : 30;
+}
+
+/** Estrae, interpola e filtra le serie dei punti richiesti. Ritorna array di oggetti {key: {x,y}|null}. */
+function extractPoints(frames, idxMap, fps) {
+  const win = fps >= 75 ? 9 : fps >= 45 ? 7 : 5;
+  const maxGap = Math.max(3, Math.round(fps * 0.15));
+  const out = frames.map(() => ({}));
+  for (const [key, id] of Object.entries(idxMap)) {
+    const xs = frames.map((f) => (f.lm && (f.lm[id]?.v ?? 1) >= VIS_MIN ? f.lm[id].x : null));
+    const ys = frames.map((f) => (f.lm && (f.lm[id]?.v ?? 1) >= VIS_MIN ? f.lm[id].y : null));
+    const sx = savgol(fillGaps(xs, maxGap), win);
+    const sy = savgol(fillGaps(ys, maxGap), win);
+    for (let i = 0; i < frames.length; i++) out[i][key] = sx[i] != null && sy[i] != null ? { x: sx[i], y: sy[i] } : null;
+  }
+  return out;
+}
+
+/** Interpola e filtra una serie di punti {x,y}|null. */
+function smoothPoints(pts, fps) {
+  const win = fps >= 75 ? 9 : fps >= 45 ? 7 : 5;
+  const maxGap = Math.max(3, Math.round(fps * 0.15));
+  const sx = savgol(fillGaps(pts.map((p) => (p ? p.x : null)), maxGap), win);
+  const sy = savgol(fillGaps(pts.map((p) => (p ? p.y : null)), maxGap), win);
+  return pts.map((_, i) => (sx[i] != null && sy[i] != null ? { x: sx[i], y: sy[i] } : null));
+}
+
+/** Valore interpolato di una serie a indice frazionario. */
+function at(arr, fi) {
+  const i = Math.floor(fi), f = fi - i;
+  const a = arr[i], b = arr[i + 1];
+  if (a == null) return b ?? null;
+  if (b == null || f === 0) return a;
+  return a + (b - a) * f;
+}
+
+/** Indice frazionario in [s,e) in cui la serie monotona `u` vale `target`. */
+function indexAtValue(u, s, e, target) {
+  for (let i = s; i < e - 1; i++) {
+    if (u[i] == null || u[i + 1] == null) continue;
+    if ((u[i] <= target && u[i + 1] >= target)) {
+      const d = u[i + 1] - u[i];
+      return i + (d > 0 ? (target - u[i]) / d : 0);
+    }
+  }
+  return null;
+}
+
+function argExt(arr, s, e, type = 'min') {
+  let best = null, bi = -1;
+  for (let i = s; i < e; i++) {
+    const v = arr[i];
+    if (v == null || !Number.isFinite(v)) continue;
+    if (best == null || (type === 'min' ? v < best : v > best)) { best = v; bi = i; }
+  }
+  return bi < 0 ? null : { value: best, index: bi };
+}
+
+/** Correzione dell'altezza sella (in px) per portare la flessione del ginocchio a `targetFlex`. */
+export function saddleDeltaPx(H, A, T, S, targetFlex, seatTubeDeg, facing) {
+  const theta = (180 - targetFlex) / RAD;
+  const d = Math.sqrt(T * T + S * S - 2 * T * S * Math.cos(theta));
+  const a = seatTubeDeg / RAD;
+  const u = { x: -facing * Math.cos(a), y: -Math.sin(a) }; // su e indietro lungo il piantone (y immagine verso il basso)
+  const v = sub(H, A);
+  const vu = dot(v, u);
+  const disc = vu * vu - dot(v, v) + d * d;
+  if (disc < 0) return null;
+  const r1 = -vu + Math.sqrt(disc), r2 = -vu - Math.sqrt(disc);
+  return Math.abs(r1) < Math.abs(r2) ? r1 : r2;
+}
+
+// ------------------------------------------------------------------------------------------
+// VISTA LATERALE
+// ------------------------------------------------------------------------------------------
+export function analyzeSagittal(frames, opts = {}) {
+  const {
+    side: sideOpt = 'auto', crankLengthMm = 172.5, seatTubeDeg = 73,
+    mmPerPx: manualScale = null, kneeTarget = [30, 40],
+  } = opts;
+  const warnings = [];
+  const swapFix = fixLegSwaps(frames);
+  frames = swapFix.frames;
+  const fps = estimateFps(frames);
+  const n = frames.length;
+  const detected = frames.filter((f) => f.lm).length;
+  const detectionRate = n ? detected / n : 0;
+  const sideInfo = detectSide(frames);
+  const side = sideOpt === 'auto' ? sideInfo.side : sideOpt;
+  const idx = sideIndices(side);
+  const P = extractPoints(frames, idx, fps);
+  for (const p of P) p.spindle = p.heel && p.foot ? add(p.heel, mul(sub(p.foot, p.heel), SPINDLE_RATIO)) : null;
+  // adesivo sulla testa del 5° metatarso (vicino al perno del pedale): se presente sostituisce la stima dal piede
+  const markerSpindle = frames.filter((f) => f.extra?.spindle).length > 0.5 * frames.length;
+  if (markerSpindle) {
+    const sp = smoothPoints(frames.map((f) => f.extra?.spindle ?? null), fps);
+    sp.forEach((q, i) => { if (q) P[i].spindle = q; });
+  }
+
+  // direzione di marcia: le spalle stanno davanti alle anche
+  const fx = P.map((p) => (p.shoulder && p.hip ? Math.sign(p.shoulder.x - p.hip.x) : null));
+  let facing = mean(fx) >= 0 ? 1 : -1;
+
+  // movimento centrale = centro del cerchio descritto dal perno del pedale
+  let circle = fitCircle(P.map((p) => p.spindle));
+  let circleSource = 'spindle';
+  const circleOk = (c) => c && c.relResidual < 0.25 && c.coverage >= 0.75;
+  if (!circleOk(circle)) {
+    const c2 = fitCircle(P.map((p) => p.ankle));
+    if (circleOk(c2)) { circle = c2; circleSource = 'ankle'; warnings.push({ level: 'warn', text: 'Il tracking del piede è debole: il movimento centrale è stato stimato dalla traiettoria della caviglia. Le misure in mm sono meno affidabili.' }); }
+    else if (!circle || !circleOk(circle)) { circle = null; }
+  }
+
+  let mmPerPx = null, scaleSource = 'none';
+  if (manualScale) { mmPerPx = manualScale; scaleSource = 'manual'; }
+  else if (circle && circleSource === 'spindle') { mmPerPx = crankLengthMm / circle.r; scaleSource = 'crank'; }
+  else if (circle && circleSource === 'ankle') { mmPerPx = crankLengthMm / circle.r; scaleSource = 'crank-ankle'; }
+
+  // angolo della pedivella (0 = ore 12, 90 = ore 3 in avanti, 180 = ore 6)
+  const crankAt = (p, fac) => (circle && p.spindle ? wrap360(Math.atan2(fac * ((circleSource === 'spindle' ? p.spindle : p.ankle).x - circle.cx), -(((circleSource === 'spindle' ? p.spindle : p.ankle).y) - circle.cy)) * RAD) : null);
+  let crank = P.map((p) => crankAt(p, facing));
+  let unwrapped = unwrap(crank);
+  if (circle) {
+    const valid = unwrapped.filter((v) => v != null);
+    if (valid.length > 2 && valid[valid.length - 1] - valid[0] < 0) {
+      // la pedalata procede sempre ore 12 → 3 → 6: se risulta al contrario la direzione stimata era sbagliata
+      facing = -facing;
+      crank = P.map((p) => crankAt(p, facing));
+      unwrapped = unwrap(crank);
+    }
+  }
+
+  // serie angolari
+  const S = {
+    t: frames.map((f) => f.t),
+    crank,
+    kneeFlex: P.map((p) => (p.hip && p.knee && p.ankle ? 180 - angleAt(p.hip, p.knee, p.ankle) : null)),
+    hip: P.map((p) => (p.shoulder && p.hip && p.knee ? angleAt(p.shoulder, p.hip, p.knee) : null)),
+    ankle: P.map((p) => (p.knee && p.ankle && p.foot ? angleAt(p.knee, p.ankle, p.foot) : null)),
+    torso: P.map((p) => (p.hip && p.shoulder ? elevation(p.hip, p.shoulder) : null)),
+    shoulder: P.map((p) => (p.hip && p.shoulder && p.elbow ? angleAt(p.hip, p.shoulder, p.elbow) : null)),
+    elbowFlex: P.map((p) => (p.shoulder && p.elbow && p.wrist ? 180 - angleAt(p.shoulder, p.elbow, p.wrist) : null)),
+    toeDown: P.map((p) => (p.heel && p.foot ? Math.atan2(p.foot.y - p.heel.y, facing * (p.foot.x - p.heel.x)) * RAD : null)),
+    kops: P.map((p) => (p.knee && p.spindle ? facing * (p.knee.x - p.spindle.x) : null)), // px, + = ginocchio davanti al perno
+    hipY: P.map((p) => (p.hip ? p.hip.y : null)),
+    hipX: P.map((p) => (p.hip ? facing * p.hip.x : null)),
+  };
+
+  // ---- segmentazione dei cicli
+  let bounds = [];
+  let crankBased = false;
+  if (circle) {
+    const valid = unwrapped.filter((v) => v != null);
+    if (valid.length) {
+      const k0 = Math.ceil(valid[0] / 360), k1 = Math.floor(valid[valid.length - 1] / 360);
+      for (let k = k0; k <= k1; k++) {
+        const fi = indexAtValue(unwrapped, 0, n, k * 360);
+        if (fi != null) bounds.push({ fi, k });
+      }
+      crankBased = bounds.length >= 2;
+    }
+  }
+  if (!crankBased) {
+    // fallback: un ciclo tra due massime estensioni consecutive
+    const minDist = Math.max(4, Math.round(fps * 0.4));
+    const pk = findPeaks(S.kneeFlex, { minDistance: minDist, prominence: 15, type: 'min' });
+    bounds = pk.map((i, k) => ({ fi: i, k }));
+    if (!circle) warnings.push({ level: 'warn', text: 'Impossibile ricostruire il cerchio della pedivella: valori a ore 3/ore 6 e misure in mm non disponibili. Verifica che il piede sia sempre visibile e la telecamera perpendicolare.' });
+  }
+
+  let cycles = [];
+  for (let c = 0; c < bounds.length - 1; c++) {
+    const s = Math.ceil(bounds[c].fi), e = Math.floor(bounds[c + 1].fi) + 1;
+    if (e - s < 6) continue;
+    const t0 = at(S.t, bounds[c].fi), t1 = at(S.t, bounds[c + 1].fi);
+    const cyc = { start: s, end: e, t0, t1, dur: t1 - t0 };
+    cyc.cadence = 60 / cyc.dur;
+    const ext = argExt(S.kneeFlex, s, e, 'min');
+    const kmax = argExt(S.kneeFlex, s, e, 'max');
+    const hmin = argExt(S.hip, s, e, 'min');
+    const amin = argExt(S.ankle, s, e, 'min');
+    const amax = argExt(S.ankle, s, e, 'max');
+    const hy = argExt(S.hipY, s, e, 'min'), hy2 = argExt(S.hipY, s, e, 'max');
+    const hx = argExt(S.hipX, s, e, 'min'), hx2 = argExt(S.hipX, s, e, 'max');
+    cyc.kneeExt = ext?.value ?? null; cyc.kneeExtFrame = ext?.index ?? null;
+    cyc.kneeExtCrank = ext && S.crank[ext.index] != null ? S.crank[ext.index] : null;
+    cyc.kneeMax = kmax?.value ?? null; cyc.kneeMaxFrame = kmax?.index ?? null;
+    cyc.hipMin = hmin?.value ?? null; cyc.hipMinFrame = hmin?.index ?? null;
+    cyc.ankleMin = amin?.value ?? null; cyc.ankleMax = amax?.value ?? null;
+    cyc.ankleROM = amin && amax ? amax.value - amin.value : null;
+    cyc.hipVertPx = hy && hy2 ? hy2.value - hy.value : null;
+    cyc.hipHorizPx = hx && hx2 ? hx2.value - hx.value : null;
+    cyc.torso = mean(S.torso.slice(s, e));
+    cyc.shoulder = mean(S.shoulder.slice(s, e));
+    cyc.elbowFlex = mean(S.elbowFlex.slice(s, e));
+    if (crankBased) {
+      const base = bounds[c].k * 360;
+      const iBDC = indexAtValue(unwrapped, s - 1 < 0 ? 0 : s - 1, e + 1, base + 180);
+      const i3 = indexAtValue(unwrapped, s - 1 < 0 ? 0 : s - 1, e + 1, base + 90);
+      cyc.bdcFrame = iBDC; cyc.threeFrame = i3; cyc.tdcFrame = bounds[c].fi;
+      cyc.kneeBDC = iBDC != null ? at(S.kneeFlex, iBDC) : null;
+      cyc.toeDownBDC = iBDC != null ? at(S.toeDown, iBDC) : null;
+      cyc.ankleBDC = iBDC != null ? at(S.ankle, iBDC) : null;
+      cyc.kopsPx = i3 != null ? at(S.kops, i3) : null;
+    } else {
+      cyc.tdcFrame = null; cyc.bdcFrame = ext?.index ?? null;
+      cyc.toeDownBDC = ext ? S.toeDown[ext.index] : null;
+    }
+    cycles.push(cyc);
+  }
+
+  // scarta cicli anomali (pause, errori di tracking)
+  const medDur = median(cycles.map((c) => c.dur));
+  const rejected = cycles.filter((c) => !(c.dur > 0.7 * medDur && c.dur < 1.4 * medDur)).length;
+  cycles = cycles.filter((c) => c.dur > 0.7 * medDur && c.dur < 1.4 * medDur);
+
+  // ---- metriche aggregate
+  const k = mmPerPx || null;
+  const M = {
+    kneeExt: stats(cycles.map((c) => c.kneeExt)),
+    kneeBDC: stats(cycles.map((c) => c.kneeBDC)),
+    kneeMax: stats(cycles.map((c) => c.kneeMax)),
+    hipMin: stats(cycles.map((c) => c.hipMin)),
+    torso: stats(cycles.map((c) => c.torso)),
+    shoulder: stats(cycles.map((c) => c.shoulder)),
+    elbowFlex: stats(cycles.map((c) => c.elbowFlex)),
+    ankleROM: stats(cycles.map((c) => c.ankleROM)),
+    ankleBDC: stats(cycles.map((c) => c.ankleBDC)),
+    toeDownBDC: stats(cycles.map((c) => c.toeDownBDC)),
+    kneeExtCrank: stats(cycles.map((c) => c.kneeExtCrank)),
+    cadence: stats(cycles.map((c) => c.cadence)),
+    kops: stats(cycles.map((c) => (c.kopsPx != null && k ? c.kopsPx * k : null))),
+    hipVert: stats(cycles.map((c) => (c.hipVertPx != null && k ? c.hipVertPx * k : null))),
+    hipHoriz: stats(cycles.map((c) => (c.hipHorizPx != null && k ? c.hipHorizPx * k : null))),
+  };
+
+  // ---- curve medie sul ciclo
+  const curves = {};
+  for (const key of ['kneeFlex', 'hip', 'ankle', 'toeDown']) curves[key] = cycleCurve(S[key], cycles, crankBased ? unwrapped : null, bounds);
+
+  // ---- antropometria e correzione sella
+  const thighPx = median(P.map((p) => (p.hip && p.knee ? dist(p.hip, p.knee) : null)));
+  const shankPx = median(P.map((p) => (p.knee && p.ankle ? dist(p.knee, p.ankle) : null)));
+  const thighVals = P.map((p) => (p.hip && p.knee ? dist(p.hip, p.knee) : null)).filter((v) => v != null);
+  const thighCV = thighVals.length ? stats(thighVals).sd / mean(thighVals) : NaN;
+  const targetMid = (kneeTarget[0] + kneeTarget[1]) / 2;
+  const deltas = { lo: [], mid: [], hi: [] };
+  for (const c of cycles) {
+    const p = P[c.kneeExtFrame];
+    if (!p?.hip || !p?.ankle || !p?.knee) continue;
+    // lunghezze dello stesso fotogramma: coerenti con l'angolo misurato (la stima 2D varia tra i fotogrammi)
+    const T = dist(p.hip, p.knee), Sk = dist(p.knee, p.ankle);
+    // obiettivo più flesso = sella più bassa; kneeTarget[1] (flessione maggiore) → abbassamento maggiore
+    deltas.lo.push(saddleDeltaPx(p.hip, p.ankle, T, Sk, kneeTarget[1], seatTubeDeg, facing));
+    deltas.mid.push(saddleDeltaPx(p.hip, p.ankle, T, Sk, targetMid, seatTubeDeg, facing));
+    deltas.hi.push(saddleDeltaPx(p.hip, p.ankle, T, Sk, kneeTarget[0], seatTubeDeg, facing));
+  }
+  const saddle = k ? {
+    targetFlex: targetMid,
+    deltaMm: median(deltas.mid) * k,
+    rangeMm: [median(deltas.lo) * k, median(deltas.hi) * k],
+    seatTubeDeg,
+  } : null;
+
+  const bb = circle ? { x: circle.cx, y: circle.cy } : null;
+  const body = {
+    thighMm: k ? thighPx * k : null,
+    shankMm: k ? shankPx * k : null,
+    hipBehindBBmm: k && bb ? median(P.map((p) => (p.hip ? facing * (bb.x - p.hip.x) : null))) * k : null,
+    hipAboveBBmm: k && bb ? median(P.map((p) => (p.hip ? bb.y - p.hip.y : null))) * k : null,
+    wristAheadHipMm: k ? median(P.map((p) => (p.hip && p.wrist ? facing * (p.wrist.x - p.hip.x) : null))) * k : null,
+    wristBelowShoulderMm: k ? median(P.map((p) => (p.shoulder && p.wrist ? p.wrist.y - p.shoulder.y : null))) * k : null,
+    shoulderToWristMm: k ? median(P.map((p) => (p.shoulder && p.wrist ? dist(p.shoulder, p.wrist) : null))) * k : null,
+  };
+
+  // ---- controlli di qualità
+  if (detectionRate < 0.85) warnings.push({ level: 'warn', text: `Ciclista rilevato solo nel ${(detectionRate * 100).toFixed(0)}% dei fotogrammi. Migliora luce e contrasto e inquadra tutto il corpo.` });
+  if (fps < 24) warnings.push({ level: 'warn', text: `Frequenza di campionamento bassa (${fps.toFixed(0)} fps): i picchi di estensione possono essere sottostimati. Usa 60 fps se possibile.` });
+  if (circle && circle.relResidual > 0.12) warnings.push({ level: 'warn', text: 'La traiettoria del pedale non è circolare: telecamera probabilmente non perpendicolare alla bici o tracking del piede instabile.' });
+  if (Number.isFinite(thighCV) && thighCV > 0.08) warnings.push({ level: 'warn', text: `La lunghezza apparente della coscia varia del ${(thighCV * 100).toFixed(0)}%: possibile ripresa in prospettiva o lato opposto parzialmente sovrapposto.` });
+  if (body.thighMm && (body.thighMm < 300 || body.thighMm > 560)) warnings.push({ level: 'warn', text: `Coscia stimata ${body.thighMm.toFixed(0)} mm: valore poco plausibile. Controlla la lunghezza della pedivella o usa la calibrazione manuale.` });
+  if (cycles.length < 5) warnings.push({ level: 'warn', text: `Solo ${cycles.length} cicli validi: registra almeno 20–30 secondi di pedalata continua.` });
+  if (swapFix.swaps) warnings.push({ level: 'info', text: `Corretti ${swapFix.swaps} scambi di etichetta tra gamba destra e sinistra.` });
+  if (rejected) warnings.push({ level: 'info', text: rejected === 1 ? '1 ciclo scartato perché anomalo (durata fuori norma).' : `${rejected} cicli scartati perché anomali (durata fuori norma).` });
+  if (sideOpt === 'auto' && Math.abs(sideInfo.score.left - sideInfo.score.right) < 0.03) warnings.push({ level: 'info', text: 'Lato verso la telecamera incerto: verifica che sia corretto o selezionalo manualmente.' });
+
+  // frame "rappresentativi" per la revisione
+  const pickFrame = (key) => {
+    const vals = cycles.map((c) => c[key]).filter((v) => v != null);
+    if (!vals.length) return null;
+    return Math.round(vals[Math.floor(vals.length / 2)]);
+  };
+
+  return {
+    view: 'side', side, facing, fps, nFrames: n, detectionRate, markerSpindle,
+    circle, circleSource, bb, mmPerPx, scaleSource, crankLengthMm, seatTubeDeg, crankBased,
+    points: P, series: S, cycles, metrics: M, curves, saddle, body,
+    events: {
+      maxExt: pickFrame('kneeExtFrame'), bdc: pickFrame('bdcFrame'), three: pickFrame('threeFrame'),
+      tdc: pickFrame('tdcFrame'), hipMin: pickFrame('hipMinFrame'),
+    },
+    quality: { warnings, detectionRate, circleRel: circle?.relResidual ?? null, coverage: circle?.coverage ?? null, thighCV, cyclesUsed: cycles.length, sideScore: sideInfo.score },
+  };
+}
+
+function unwrap(angles) {
+  const out = new Array(angles.length).fill(null);
+  let prev = null, offset = 0;
+  for (let i = 0; i < angles.length; i++) {
+    const a = angles[i];
+    if (a == null) continue;
+    if (prev != null) {
+      let d = a - prev;
+      if (d > 180) offset -= 360; else if (d < -180) offset += 360;
+    }
+    out[i] = a + offset;
+    prev = a;
+  }
+  return out;
+}
+
+/** Curva media ± DS su 36 settori (10°) di pedivella, o sul ciclo normalizzato. */
+function cycleCurve(series, cycles, unwrapped, bounds) {
+  const NB = 36;
+  const per = [];
+  for (const c of cycles) {
+    const row = [];
+    for (let b = 0; b < NB; b++) {
+      let fi;
+      if (unwrapped) {
+        const base = Math.round(unwrapped[c.start] / 360 - 0.5) * 360;
+        fi = indexAtValue(unwrapped, Math.max(0, c.start - 1), c.end + 1, base + b * 10 + 5);
+      } else {
+        fi = c.start + ((c.end - 1 - c.start) * (b + 0.5)) / NB;
+      }
+      row.push(fi == null ? null : at(series, fi));
+    }
+    per.push(row);
+  }
+  const m = [], s = [];
+  for (let b = 0; b < NB; b++) {
+    const col = per.map((r) => r[b]);
+    const st = stats(col);
+    m.push(Number.isFinite(st.mean) ? st.mean : null);
+    s.push(st.sd || 0);
+  }
+  return { x: Array.from({ length: NB }, (_, b) => b * 10 + 5), mean: m, sd: s, unit: unwrapped ? 'crank' : 'percent' };
+}
+
+// ------------------------------------------------------------------------------------------
+// VISTA FRONTALE (davanti o dietro)
+// ------------------------------------------------------------------------------------------
+export function analyzeFrontal(frames, opts = {}) {
+  const { mmPerPx: manualScale = null } = opts;
+  const warnings = [];
+  const fps = estimateFps(frames);
+  const n = frames.length;
+  const detectionRate = n ? frames.filter((f) => f.lm).length / n : 0;
+  const P = extractPoints(frames, {
+    lShoulder: LM.L_SHOULDER, rShoulder: LM.R_SHOULDER, lHip: LM.L_HIP, rHip: LM.R_HIP,
+    lKnee: LM.L_KNEE, rKnee: LM.R_KNEE, lAnkle: LM.L_ANKLE, rAnkle: LM.R_ANKLE, lFoot: LM.L_FOOT, rFoot: LM.R_FOOT,
+  }, fps);
+
+  const hipW = median(P.map((p) => (p.lHip && p.rHip ? Math.abs(p.lHip.x - p.rHip.x) : null)));
+  const k = manualScale || null;
+  const unit = k ? 'mm' : '%';
+  const toUnit = (px) => (px == null ? null : k ? px * k : (px / hipW) * 100);
+
+  const legs = {};
+  for (const L of ['l', 'r']) {
+    const hip = P.map((p) => p[L + 'Hip']), knee = P.map((p) => p[L + 'Knee']), ankle = P.map((p) => p[L + 'Ankle']), foot = P.map((p) => p[L + 'Foot']);
+    // segno laterale: direzione che si allontana dalla linea mediana del bacino
+    const lat = P.map((p) => (p.lHip && p.rHip ? Math.sign(p[L + 'Hip'].x - (p.lHip.x + p.rHip.x) / 2) : null));
+    const dev = P.map((p, i) => {
+      if (!hip[i] || !knee[i] || !ankle[i] || !lat[i]) return null;
+      const tt = (knee[i].y - hip[i].y) / (ankle[i].y - hip[i].y || 1);
+      const lineX = hip[i].x + (ankle[i].x - hip[i].x) * tt;
+      return (knee[i].x - lineX) * lat[i]; // + laterale (varo), − mediale (valgo)
+    });
+    const kneeRel = P.map((p, i) => (knee[i] && p.lHip && p.rHip ? (knee[i].x - (p.lHip.x + p.rHip.x) / 2) * (lat[i] || 1) : null));
+    const footRel = P.map((p, i) => (foot[i] && p.lHip && p.rHip ? (foot[i].x - (p.lHip.x + p.rHip.x) / 2) * (lat[i] || 1) : null));
+    const ky = knee.map((q) => (q ? q.y : null));
+    const minDist = Math.max(4, Math.round(fps * 0.4));
+    const tops = findPeaks(ky, { minDistance: minDist, prominence: hipW * 0.1, type: 'min' });
+    const cyc = [];
+    for (let c = 0; c < tops.length - 1; c++) {
+      const s = tops[c], e = tops[c + 1];
+      const xs = kneeRel.slice(s, e).filter((v) => v != null);
+      const ds = dev.slice(s, e).filter((v) => v != null);
+      if (xs.length < 4) continue;
+      // fase di spinta: prima metà del ciclo (dal PMS al PMI)
+      const half = dev.slice(s, s + Math.round((e - s) / 2)).filter((v) => v != null);
+      cyc.push({
+        start: s, end: e, dur: frames[e].t - frames[s].t,
+        travelPx: Math.max(...xs) - Math.min(...xs),
+        devMeanPx: mean(ds), devPushPx: mean(half),
+        devMaxMedialPx: Math.min(...ds), devMaxLateralPx: Math.max(...ds),
+      });
+    }
+    const medDur = median(cyc.map((c) => c.dur));
+    const good = cyc.filter((c) => c.dur > 0.7 * medDur && c.dur < 1.4 * medDur);
+    legs[L] = {
+      cycles: good,
+      travel: stats(good.map((c) => toUnit(c.travelPx))),
+      devPush: stats(good.map((c) => toUnit(c.devPushPx))),
+      devMedial: stats(good.map((c) => toUnit(c.devMaxMedialPx))),
+      devLateral: stats(good.map((c) => toUnit(c.devMaxLateralPx))),
+      footVsKnee: toUnit(median(footRel) - median(kneeRel)), // + piede più esterno del ginocchio
+      path: P.map((p, i) => (knee[i] && p.lHip && p.rHip ? { x: toUnit(kneeRel[i]), y: toUnit(knee[i].y - (p.lHip.y + p.rHip.y) / 2) } : null)),
+      cadence: stats(good.map((c) => 60 / c.dur)),
+    };
+  }
+
+  // inclinazione del bacino e delle spalle
+  const tilt = (a, b) => P.map((p) => (p[a] && p[b] ? Math.atan2(p[a].y - p[b].y, Math.abs(p[a].x - p[b].x)) * RAD : null));
+  const pelvis = tilt('lHip', 'rHip');
+  const shoulders = tilt('lShoulder', 'rShoulder');
+  const range = (arr) => percentile(arr, 0.95) - percentile(arr, 0.05);
+  const pelvisRange = range(pelvis);
+  const shoulderRange = range(shoulders);
+  const pelvisMean = mean(pelvis);
+  const lateralShiftPx = range(P.map((p) => (p.lHip && p.rHip ? (p.lHip.x + p.rHip.x) / 2 : null)));
+
+  if (detectionRate < 0.85) warnings.push({ level: 'warn', text: `Ciclista rilevato solo nel ${(detectionRate * 100).toFixed(0)}% dei fotogrammi.` });
+  if (legs.l.cycles.length < 5 || legs.r.cycles.length < 5) warnings.push({ level: 'warn', text: 'Pochi cicli validi in vista frontale: registra almeno 20–30 s centrati sulla bici.' });
+  if (!k) warnings.push({ level: 'info', text: 'Senza calibrazione manuale le distanze sono espresse in % della larghezza del bacino (distanza tra i centri delle anche).' });
+
+  const asym = (a, b) => (Number.isFinite(a) && Number.isFinite(b) && Math.max(a, b) > 0 ? (Math.abs(a - b) / Math.max(a, b)) * 100 : null);
+  return {
+    view: 'front', fps, nFrames: n, detectionRate, unit, mmPerPx: k, hipWidthPx: hipW,
+    points: P, legs,
+    pelvis: { series: pelvis, range: pelvisRange, mean: pelvisMean },
+    shoulders: { series: shoulders, range: shoulderRange },
+    lateralShift: toUnit(lateralShiftPx),
+    asymmetry: { travel: asym(legs.l.travel.mean, legs.r.travel.mean) },
+    quality: { warnings, detectionRate },
+  };
+}

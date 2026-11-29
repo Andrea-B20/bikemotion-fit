@@ -1,0 +1,241 @@
+# La messa in sella (bike fitting): ricerca e basi dell'app BikeMotion Fit
+
+Documento di riferimento usato per costruire il motore di analisi. Per ogni parametro è indicato
+**come si misura**, **quali valori sono considerati di riferimento**, **quanto è solida l'evidenza**
+e **come lo misura l'app** a partire da un video.
+
+> Avvertenza: la messa in sella è un processo individuale. I range qui sotto sono punti di partenza
+> per orientare le regolazioni. Dolori, asimmetrie anatomiche, infortuni pregressi o
+> limitazioni di flessibilità richiedono un fitter qualificato e/o un professionista sanitario.
+
+---
+
+## 1. Che cos'è una messa in sella
+
+La messa in sella è l'adattamento della bicicletta al ciclista attraverso i **tre punti di contatto**:
+
+1. **Piedi**: scarpe, tacchette (posizione avanti/indietro, laterale, rotazione), plantari, spessori/cunei.
+2. **Bacino**: sella (altezza, arretramento, inclinazione, modello).
+3. **Mani**: manubrio (reach, drop, larghezza), attacco, leve, prolunghe aero.
+
+Obiettivi, in ordine di priorità: **assenza di dolore e prevenzione degli infortuni → comfort sostenibile →
+efficienza/potenza → aerodinamica**. Per l'agonista si cerca la posizione più aerodinamica che non
+comprometta la produzione di potenza e che sia mantenibile per tutta la durata della gara.
+
+### Ordine classico delle regolazioni
+
+1. Anamnesi e valutazione fisica (flessibilità ischiocrurali e lombare, dismetrie, appoggio plantare).
+2. **Tacchette** (fore-aft, laterale, rotazione) → influenzano la lunghezza effettiva della gamba.
+3. **Altezza sella**.
+4. **Arretramento sella** (setback) e inclinazione.
+5. **Reach e drop** del manubrio (posizione del busto e degli arti superiori).
+6. Verifica dinamica (video/motion capture) e iterazione a piccoli passi (≤ 5 mm alla volta).
+
+L'app interviene nel punto 6, ma calcola anche indicazioni quantitative per i punti 3–5.
+
+---
+
+## 2. Metodo statico vs dinamico
+
+- **Statico**: ciclista fermo, pedivella in una posizione definita, misura con goniometro
+  (es. metodo Holmes con pedivella a ore 6).
+- **Dinamico**: ciclista che pedala, misura con video 2D o motion capture 3D (Retül, ecc.).
+
+I valori **non sono intercambiabili**: l'angolo di flessione del ginocchio misurato in dinamica è
+**circa 5–10° (≈ 8°) maggiore** di quello statico, perché in pedalata la caviglia e il bacino
+si comportano diversamente (Holliday & Swart 2021, che citano Holliday et al. 2017, Farrell et al. 2003,
+Fonda et al. 2014; Ferrer-Roca et al. 2012).
+
+**L'app lavora in dinamica**, quindi usa i range dinamici.
+
+---
+
+## 3. Parametri della vista laterale (piano sagittale)
+
+### 3.1 Altezza sella → angolo del ginocchio
+
+È il parametro con **la base scientifica più solida**.
+
+| Metodo | Riferimento | Evidenza |
+|---|---|---|
+| Statico (Holmes, goniometro a ore 6) | **25–35° di flessione** | Scientifica (Holmes 1994; Peveler 2005–2011; Bini 2011) |
+| Dinamico, alta intensità | **30–40° di flessione** al punto morto inferiore | Scientifica (Ferrer-Roca 2012; Swart & Holliday 2019) |
+| Dinamico, bassa intensità | **33–43° di flessione** | Swart & Holliday 2019 |
+| Retül (dinamico 3D) | estensione ≈ 37° ± 3°, flessione massima ≈ 110° ± 3° | Pratica |
+
+Note:
+- A intensità alta il ciclista tende a "spingere" di più col tallone e il ginocchio si estende di più:
+  per questo il range è leggermente più basso.
+- Sella **troppo alta** → ginocchio iperesteso (< 30°), punta del piede che scende ("ankling" eccessivo),
+  bacino che oscilla (hip rocking), dolore posteriore al ginocchio / tendine d'Achille.
+- Sella **troppo bassa** → ginocchio troppo flesso (> 40°), elevato stress femoro-rotuleo, dolore anteriore
+  al ginocchio, perdita di potenza.
+- Le formule antropometriche sono solo un punto di partenza:
+  - **LeMond**: 0,883 × cavallo = centro movimento centrale → sella.
+  - **Hamley / 109%**: 1,09 × cavallo = pedale → sella (in diversi studi lascia il ginocchio fuori da 25–35°
+    più della metà delle volte, Peveler).
+  - **Holliday & Swart 2021**: altezza sella + pedivella ≈ **95–99% della lunghezza trocanterica** della gamba
+    (media 97,1 ± 2,2% su 50 ciclisti allenati).
+  - Nel confronto di Peveler il **metodo Holmes** (angolo del ginocchio) è il più affidabile.
+
+**Come lo misura l'app**: angolo anca–ginocchio–caviglia per ogni fotogramma; per ogni ciclo di pedalata prende
+la **flessione minima (massima estensione)** e la flessione con la pedivella a ore 6. Con un modello a due segmenti
+(coscia + gamba) calcola **di quanti mm spostare la sella lungo il tubo piantone** per portare l'angolo al centro del
+range (vedi §6).
+
+### 3.2 Flessione massima del ginocchio (punto morto superiore)
+
+Riferimento indicativo ≈ **105–115°** (Retül ≈ 110 ± 3°). Valori molto alti (> 120°) suggeriscono sella bassa o
+pedivelle lunghe rispetto all'antropometria, con aumento del carico femoro-rotuleo.
+
+### 3.3 Angolo dell'anca (busto–coscia)
+
+- Misurato come spalla–anca–ginocchio. Il valore critico è **l'angolo minimo (anca chiusa)**, al punto morto superiore.
+- Indicazioni pratiche: 55–65° su strada (Burt 2014, angolo statico al PMS). Holliday & Swart hanno misurato una media di
+  77 ± 5° (definizione articolare "vera", non direttamente confrontabile).
+- In posizione crono/aero l'anca si chiude molto: un angolo troppo chiuso riduce potenza e comfort respiratorio
+  (la potenza cala quando l'angolo corpo-coscia viene ridotto rispetto a quello scelto liberamente).
+- Leve: pedivelle più corte, rialzare manubrio/appoggi, avanzare la sella (con il vincolo UCI), ruotare il bacino.
+
+### 3.4 Angolo del busto (torso)
+
+Angolo della linea anca→spalla rispetto all'orizzontale, mani in presa principale.
+
+| Disciplina | Range indicativo | Fonte |
+|---|---|---|
+| Cicloturista | 50–60° | Pruitt & Matheny 2006 |
+| Fitness / endurance | 40–55° | Pruitt & Matheny 2006; Burt 2014 |
+| Agonista strada (sulle leve) | 30–45° | Pruitt & Matheny 2006; Burt 2014 |
+| Crono / triathlon | ≈ 8–25° | studi aerodinamici: il busto completamente orizzontale non è il più veloce; ≈ 8° minimizza la resistenza ad alta velocità |
+
+Evidenza: pratica. Il busto va scelto in funzione della flessibilità (ischiocrurali, lombare) e della durata della gara.
+
+### 3.5 Angolo della spalla
+
+Angolo anca–spalla–gomito (busto vs braccio). Non esiste un range validato scientificamente
+("None to date", Holliday & Swart 2021). In pratica: **≈ 80–90° su strada** (BikeFit usa 90°, molti fitter 80°),
+≈ **85–100° in crono** con il braccio quasi verticale sotto la spalla. Holliday & Swart hanno misurato 112 ± 7° con
+una definizione diversa. Valori molto aperti indicano reach eccessivo; molto chiusi un abitacolo corto.
+
+### 3.6 Angolo del gomito
+
+- Strada, mani sulle leve: **20–30° di flessione** (Burt 2014); misurato in ciclisti allenati 19 ± 8° (Holliday & Swart).
+  Braccia completamente tese = assenza di ammortizzazione e tensione su spalle/collo.
+- Crono: avambraccio sulle protesi, flessione ≈ 70–100° (gomito ≈ 90° con braccio verticale).
+
+### 3.7 Arretramento sella e KOPS
+
+- **KOPS** (Knee Over Pedal Spindle): filo a piombo dalla parte anteriore del ginocchio che passa per il perno del pedale con
+  pedivella a ore 3. È un criterio di **esperienza**, non validato: K. Bontrager ("KOPS and other myths") mostra che non ha
+  base fisiologica, perché la gravità non determina la capacità di spingere sul pedale.
+- L'arretramento va scelto insieme ad altezza, reach e busto: serve a bilanciare il peso tra sella e mani e a gestire l'angolo
+  dell'anca. Nei crono la sella avanzata (KOPS "positivo") è frequente.
+- Riferimento statistico (Holliday & Swart 2021): arretramento ≈ 10,3 ± 2,3% dell'altezza sella.
+- **Regola UCI (crono su strada)**: la punta della sella deve stare ad almeno 5 cm dietro la verticale del movimento centrale
+  (deroga morfologica fino a 0 cm); le dimensioni delle protesi dipendono dalla statura. Verificare sempre il regolamento in vigore.
+
+**Come lo misura l'app**: distanza orizzontale tra il centro articolare del ginocchio e il perno del pedale stimato, con
+pedivella a ore 3. Il centro articolare sta qualche cm dietro la tuberosità tibiale usata nel KOPS classico, quindi è riportato
+come valore informativo, non come giudizio.
+
+### 3.8 Caviglia e piede
+
+- Range di plantiflessione statica al PMI: 5–15° (Burt 2014); in dinamica i ciclisti allenati sono più plantiflessi.
+- Lo stile di caviglia è individuale: non esiste un angolo obbligatorio. Diventa un segnale quando la **punta scende molto
+  in fondo alla pedalata insieme a un ginocchio iperesteso**: è la tipica compensazione di una sella troppo alta.
+- Tacchetta: in genere con la testa del 1° metatarso sul (o leggermente davanti al) perno del pedale; tacchetta più arretrata
+  riduce il lavoro del polpaccio (usata in triathlon/crono). Rotazione secondo la posizione naturale del piede; il gioco
+  (float) tipico è 4,5–9°.
+
+### 3.9 Oscillazione del bacino
+
+Spostamenti verticali/laterali eccessivi del bacino indicano sella alta, dismetria o scarso controllo del core. L'app misura
+l'escursione verticale del punto dell'anca per ciclo (vista laterale) e l'inclinazione della linea delle anche (vista frontale).
+
+---
+
+## 4. Parametri della vista frontale
+
+- **Tracking del ginocchio**: il percorso del ginocchio visto da davanti dovrebbe essere stretto e il più possibile verticale,
+  allineato a anca e piede. Movimenti mediali (valgismo dinamico) o laterali eccessivi sono legati a sovraccarichi
+  (sindrome femoro-rotulea, bandelletta ileotibiale).
+- **Leve**: posizione laterale delle tacchette (stance width / Q-factor), spessori (pedal spacer), cunei varo/valgo, plantari,
+  rotazione della tacchetta, altezza sella.
+- **Inclinazione del bacino**: oscillazione della linea anca destra–anca sinistra. Valori alti → sella alta, dismetria, scarsa stabilità.
+- **Asimmetria destra/sinistra**: differenze marcate tra le due ginocchia suggeriscono dismetrie o problemi di appoggio.
+
+L'app calcola per ogni gamba: deviazione del ginocchio dalla linea anca–caviglia (in mm o in % della larghezza del bacino),
+escursione laterale per ciclo, traiettoria del ginocchio e asimmetria.
+
+---
+
+## 5. Riferimenti antropometrici (Holliday & Swart 2021, n = 50 ciclisti su strada allenati)
+
+| Variabile | Media ± DS |
+|---|---|
+| Altezza sella + pedivella / lunghezza trocanterica | 97,1 ± 2,2 % |
+| Arretramento / altezza sella | 10,3 ± 2,3 % |
+| Dislivello sella–manubrio / altezza sella | 13,0 ± 3,6 % |
+| Reach / statura | 35,9 ± 1,2 % |
+| Ginocchio al PMI (statico) | 36 ± 7° |
+| Gomito | 19 ± 8° |
+
+---
+
+## 6. Come l'app calcola la correzione dell'altezza sella
+
+1. Per ogni ciclo prende il fotogramma di massima estensione: anca **H**, ginocchio **K**, caviglia **A** (in mm).
+2. Lunghezze coscia `T = |HK|` e gamba `S = |KA|` (mediana sui cicli).
+3. Angolo interno obiettivo `θ = 180° − flessione obiettivo` → distanza anca–caviglia obiettivo
+   `d = √(T² + S² − 2·T·S·cos θ)` (teorema del coseno).
+4. Sposta l'anca lungo la direzione del tubo piantone (angolo sella impostabile, es. 73° strada, 76–78° crono)
+   e risolve `|A − (H + Δ·u)| = d` per Δ.
+5. Δ > 0 = alzare la sella, Δ < 0 = abbassarla. Si consiglia di procedere a passi ≤ 5 mm e di ripetere il video, perché
+   la caviglia compensa parzialmente.
+
+---
+
+## 7. Analisi video 2D: affidabilità e protocollo
+
+### Accuratezza della stima della posa
+
+- MediaPipe in vista sagittale ha errori tipici di **3–9°** rispetto ai marker (anca, ginocchio, caviglia) e risulta
+  **debole su piede e caviglia**, soprattutto con frame rate e risoluzione bassi (Sport Sciences for Health, 2024).
+- Altre reti pre-addestrate: 3–12° (HRNet), 4–22° (OpenPose).
+- Il confronto manuale vs automatico in bike fit mostra differenze di 3–12° a ore 3.
+- Conseguenza: l'app usa **medie su molti cicli** (riducono l'errore casuale), filtraggio che non schiaccia i picchi
+  (Savitzky-Golay), controlli di qualità e indica il livello di evidenza di ogni parametro. Il ginocchio è il dato più
+  affidabile; la caviglia va letta con cautela.
+
+### Protocollo di ripresa
+
+- Bici su rullo, **ruote in bolla**; telecamera **perpendicolare** al piano della bici, a livello, all'altezza della sella circa,
+  a **2–3+ m** (tutto il corpo nell'inquadratura per tutta la pedalata).
+- **60 fps e 1080p** se possibile, luce abbondante, sfondo uniforme e contrastato, abbigliamento aderente.
+- Riscaldamento di 5–10 min, cadenza abituale (75–95 rpm), intensità rappresentativa (endurance o soglia/gara), 20–30 s di ripresa.
+- Riprendere **entrambi i lati** e anche da **davanti** (o da dietro), centrati sulla bici, all'altezza del ginocchio.
+- Segnare a terra la posizione di bici e telecamera per ripetere identicamente la ripresa dopo ogni modifica.
+
+---
+
+## Fonti
+
+- Holliday W., Swart J. (2021). *Anthropometrics, flexibility and training history as determinants for bicycle configuration.*
+  Sports Medicine and Health Science 3(2):93–100. https://pmc.ncbi.nlm.nih.gov/articles/PMC9219349/
+- Swart J., Holliday W. (2019). *Cycling Biomechanics Optimization – the (R)Evolution of Bicycle Fitting.*
+  Current Sports Medicine Reports. https://pubmed.ncbi.nlm.nih.gov/31834181/
+- Ferrer-Roca V. et al. (2012). Confronto tra metodo statico e dinamico per l'altezza sella (range dinamico 30–40°);
+  citato in Journal of Science and Cycling e in https://www.cyclingweekly.com/fitness/bike-fit/set-saddle-height-how-to-25379
+- Peveler W. et al. — confronto dei metodi per l'altezza sella (Holmes, 109%, LeMond). https://www.sponet.de/sponet/Record/4010655
+- Effect of bike-fit in the perception of comfort, fatigue and pain. https://pubmed.ncbi.nlm.nih.gov/27490817/
+- Bontrager K. *KOPS and other myths.* https://www.sheldonbrown.com/kops.html
+- Retül: range di riferimento citati in https://www.bikeradar.com/reviews/maintenance/tools-kits-and-boxes/fitting-systems/retul-fit-system-review
+  e https://tririg.com/blogs/latest/review-retul-university
+- BikeFit, angoli spalla e anca in crono/triathlon. https://bikefit.com/blogs/bikefit-blog/how-to-fit-a-triathlon-or-tt-bike-part-3-upper-body-positioning
+- Posizione crono e aerodinamica. https://www.cyclingnews.com/features/tt-bike-fit-what-makes-a-good-position ;
+  https://www.sportsperformancebulletin.com/endurance-injuries-and-health/cyclists-know-your-place/
+- Validità di MediaPipe/TransPose in ciclismo (Sport Sciences for Health, 2024). https://link.springer.com/article/10.1007/s11332-023-01075-7
+- Validità delle reti neurali per la cinematica degli arti inferiori in ciclismo. https://www.springermedizin.de/validity-of-neural-networks-in-determining-lower-limb-kinematics/25476968
+- Protocollo di ripresa: https://www.myvelofit.com/fit-academy/myvelofit-setup-instructions/ ; https://apopt.com/cycling/cycling.php
+- Tacchette: https://www.bikeradar.com/features/how-to-set-up-clipless-pedal-cleats/
+- Regolamento UCI (posizione crono). https://www.uci.org/pressrelease/uci-regulations-for-road-cycling-changes-for-time-trials/1QmN4gRxrsgeQtgahAAfXr

@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BikeMotion Fit</title>
+  <meta name="description" content="Analisi video della posizione in bici e messa in sella: angoli, distanze e raccomandazioni." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='8' cy='22' r='6' fill='none' stroke='%233dd6c4' stroke-width='2.5'/%3E%3Ccircle cx='24' cy='22' r='6' fill='none' stroke='%233dd6c4' stroke-width='2.5'/%3E%3Cpath d='M8 22l6-11h7l3 11M14 11l-2-4h-3' fill='none' stroke='%23ff7a59' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true"><circle cx="8" cy="22" r="6" fill="none" stroke="#3dd6c4" stroke-width="2.5"/><circle cx="24" cy="22" r="6" fill="none" stroke="#3dd6c4" stroke-width="2.5"/><path d="M8 22l6-11h7l3 11M14 11l-2-4h-3" fill="none" stroke="#ff7a59" stroke-width="2.5" stroke-linecap="round"/></svg>
+      <div><strong>BikeMotion Fit</strong><span>Analisi video della messa in sella</span></div>
+    </div>
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" data-tab="analisi">Analisi</button>
+      <button class="tab-btn" data-tab="calc">Misure di partenza</button>
+      <button class="tab-btn" data-tab="guida">Protocollo di ripresa</button>
+      <button class="tab-btn" data-tab="metodo">Metodo e fonti</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- ================================================================ ANALISI -->
+    <section class="tab-panel active" id="tab-analisi">
+      <div class="layout">
+        <aside class="sidebar">
+          <div class="card">
+            <h3><span class="step">1</span> Sorgente video</h3>
+            <label class="drop" id="drop">
+              <input type="file" id="file" accept="video/*" hidden />
+              <svg viewBox="0 0 24 24" width="26" height="26"><path d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span><b>Carica un video</b> o trascinalo qui</span>
+              <small>MP4 / MOV, ideale 1080p a 60 fps. Il video resta sul tuo computer.</small>
+            </label>
+            <div class="row gap">
+              <button class="btn ghost" id="cam-start">Usa webcam</button>
+              <button class="btn ghost" id="cam-stop" hidden>Chiudi webcam</button>
+            </div>
+            <div id="cam-controls" class="row gap" hidden>
+              <select id="rec-seconds"><option value="15">15 s</option><option value="20" selected>20 s</option><option value="30">30 s</option></select>
+              <button class="btn rec" id="rec-btn">● Registra</button>
+            </div>
+            <p class="meta" id="video-meta"></p>
+          </div>
+
+          <div class="card">
+            <h3><span class="step">2</span> Impostazioni</h3>
+            <div class="field">
+              <label>Vista</label>
+              <div class="seg" id="view-seg">
+                <button data-view="side" class="active">Laterale</button>
+                <button data-view="front">Frontale / posteriore</button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="profile">Disciplina</label>
+              <select id="profile"></select>
+            </div>
+            <div class="field">
+              <label for="intensity">Intensità della ripresa</label>
+              <select id="intensity">
+                <option value="high">Soglia / gara (ginocchio 30–40°)</option>
+                <option value="low">Endurance / Z2 (ginocchio 33–43°)</option>
+              </select>
+            </div>
+            <div class="grid2 side-only">
+              <div class="field">
+                <label for="side">Lato ripreso</label>
+                <select id="side"><option value="auto">Automatico</option><option value="left">Sinistro</option><option value="right">Destro</option></select>
+              </div>
+              <div class="field">
+                <label for="crank">Pedivella (mm)</label>
+                <input type="number" id="crank" value="172.5" step="2.5" min="140" max="185" />
+              </div>
+              <div class="field">
+                <label for="seat-tube">Angolo piantone (°)</label>
+                <input type="number" id="seat-tube" value="73" step="0.5" min="65" max="82" />
+              </div>
+            </div>
+            <details class="adv">
+              <summary>Opzioni avanzate</summary>
+              <div class="grid2">
+                <div class="field">
+                  <label for="model">Modello di posa</label>
+                  <select id="model"><option value="lite">Lite (veloce)</option><option value="full" selected>Full</option><option value="heavy">Heavy (preciso)</option></select>
+                </div>
+                <div class="field">
+                  <label for="sample-fps">Campionamento</label>
+                  <select id="sample-fps"><option value="30">30 fps</option><option value="60" selected>60 fps</option></select>
+                </div>
+                <div class="field">
+                  <label for="t-start">Inizio (s)</label>
+                  <input type="number" id="t-start" value="0" min="0" step="0.5" />
+                </div>
+                <div class="field">
+                  <label for="t-end">Fine (s)</label>
+                  <input type="number" id="t-end" value="" min="0" step="0.5" placeholder="fine video" />
+                </div>
+              </div>
+            </details>
+          </div>
+
+          <div class="card">
+            <h3><span class="step">3</span> Calibrazione distanze</h3>
+            <p class="meta side-only">In vista laterale la scala si ricava in automatico dal cerchio descritto dal pedale e dalla lunghezza della pedivella.</p>
+            <p class="meta front-only" hidden>In vista frontale serve una misura nota (es. larghezza del manubrio) per avere i mm; altrimenti i valori sono in % della larghezza del bacino.</p>
+            <div class="row gap">
+              <button class="btn ghost" id="calib-btn">Misura sul video</button>
+              <input type="number" id="calib-mm" placeholder="mm reali" min="10" />
+              <button class="btn ghost small" id="calib-clear" hidden>Rimuovi</button>
+            </div>
+            <p class="meta" id="calib-status">Scala: automatica</p>
+          </div>
+
+          <button class="btn primary big" id="analyze-btn" disabled>Analizza la pedalata</button>
+          <div class="progress" id="progress" hidden><div></div></div>
+          <p class="status" id="status">Carica un video per iniziare.</p>
+        </aside>
+
+        <div class="stage">
+          <div class="viewer" id="viewer">
+            <video id="video" playsinline muted preload="auto"></video>
+            <canvas id="overlay"></canvas>
+            <div class="viewer-empty" id="viewer-empty">
+              <svg viewBox="0 0 120 70" width="180"><circle cx="25" cy="50" r="17" fill="none" stroke="#2c3341" stroke-width="3"/><circle cx="95" cy="50" r="17" fill="none" stroke="#2c3341" stroke-width="3"/><path d="M25 50l20-30h32l18 30M45 20l-5-9h-9M60 50l17-30" fill="none" stroke="#2c3341" stroke-width="3" stroke-linecap="round"/><circle cx="60" cy="50" r="7" fill="none" stroke="#3dd6c4" stroke-width="2" stroke-dasharray="3 3"/></svg>
+              <p>Riprendi il ciclista di lato, telecamera perpendicolare e in bolla, tutto il corpo nell'inquadratura.</p>
+            </div>
+            <div class="live" id="live" hidden></div>
+            <div class="rec-badge" id="rec-badge" hidden>REC <span></span></div>
+          </div>
+          <div class="transport" id="transport" hidden>
+            <button class="btn icon" id="play-btn" title="Riproduci con overlay">▶</button>
+            <select id="rate" title="Velocità"><option value="0.25">0.25×</option><option value="0.5" selected>0.5×</option><option value="1">1×</option></select>
+            <input type="range" id="scrub" min="0" max="0" value="0" />
+            <span class="mono" id="frame-info">–</span>
+          </div>
+          <div class="events" id="events" hidden>
+            <span>Vai a:</span>
+            <button data-ev="maxExt">Massima estensione</button>
+            <button data-ev="three">Pedivella a ore 3</button>
+            <button data-ev="bdc">Ore 6</button>
+            <button data-ev="tdc">Ore 12</button>
+            <button data-ev="hipMin">Anca più chiusa</button>
+          </div>
+        </div>
+      </div>
+
+      <section id="results" hidden>
+        <div class="results-head">
+          <div>
+            <h2>Risultati</h2>
+            <div class="chips" id="summary-chips"></div>
+          </div>
+          <div class="row gap wrap actions">
+            <select id="compare"><option value="">Confronta con…</option></select>
+            <button class="btn ghost" id="save-session">Salva sessione</button>
+            <button class="btn ghost" id="export-json">Esporta JSON</button>
+            <button class="btn ghost" id="export-csv">Esporta CSV</button>
+            <button class="btn ghost" id="print-btn">Stampa report</button>
+          </div>
+        </div>
+
+        <div id="warnings"></div>
+
+        <div class="res-grid">
+          <div class="card">
+            <h3>Raccomandazioni</h3>
+            <ol class="recs" id="recs"></ol>
+            <p class="disclaimer">Indicazioni da verificare con piccoli passi e una nuova ripresa. In presenza di dolore consulta un bike fitter qualificato o un professionista sanitario.</p>
+          </div>
+          <div class="card" id="saddle-card">
+            <h3>Altezza sella e misure</h3>
+            <div id="saddle-box"></div>
+            <table class="kv" id="body-table"></table>
+          </div>
+        </div>
+
+        <h3 class="section-title">Parametri misurati</h3>
+        <div class="metrics" id="metrics"></div>
+
+        <h3 class="section-title">Grafici</h3>
+        <div class="charts" id="charts"></div>
+
+        <h3 class="section-title">Fotogrammi chiave</h3>
+        <div class="snapshots" id="snapshots"></div>
+      </section>
+    </section>
+
+    <!-- ================================================================ CALCOLATORE -->
+    <section class="tab-panel" id="tab-calc">
+      <div class="doc">
+        <h2>Misure di partenza dall'antropometria</h2>
+        <p class="lead">Le formule danno un punto di partenza statico. La regolazione definitiva va verificata in dinamica con l'analisi video (angolo del ginocchio), che è il metodo più affidabile.</p>
+        <div class="calc">
+          <div class="card">
+            <div class="field"><label for="c-inseam">Cavallo (mm)</label><input type="number" id="c-inseam" placeholder="es. 850" /></div>
+            <div class="field"><label for="c-troch">Lunghezza trocanterica (mm)</label><input type="number" id="c-troch" placeholder="es. 920" /></div>
+            <div class="field"><label for="c-height">Statura (mm)</label><input type="number" id="c-height" placeholder="es. 1780" /></div>
+            <div class="field"><label for="c-crank">Pedivella (mm)</label><input type="number" id="c-crank" value="172.5" step="2.5" /></div>
+            <details class="adv"><summary>Come misurare</summary>
+              <p><b>Cavallo</b>: scalzi, schiena al muro, piedi a 15–20 cm; spingere un libro tra le gambe fino a sentire una pressione simile alla sella e misurare da terra al bordo superiore.</p>
+              <p><b>Lunghezza trocanterica</b>: da terra al grande trocantere (la sporgenza ossea laterale dell'anca), in piedi.</p>
+            </details>
+          </div>
+          <div class="card">
+            <table class="kv big" id="calc-out"><tr><td colspan="2" class="meta">Inserisci almeno il cavallo.</td></tr></table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ GUIDA -->
+    <section class="tab-panel" id="tab-guida">
+      <div class="doc">
+        <h2>Protocollo di ripresa</h2>
+        <p class="lead">La qualità dell'analisi dipende soprattutto dalla ripresa. Errori di prospettiva di pochi gradi si traducono direttamente in errori sugli angoli.</p>
+        <div class="steps">
+          <div class="card"><h3>Bici e ciclista</h3><ul>
+            <li>Bici sul rullo con <b>ruote in bolla</b> (alza la ruota anteriore se serve).</li>
+            <li>Abbigliamento aderente e di colore diverso dallo sfondo; niente pantaloni larghi.</li>
+            <li>Riscaldamento 5–10 minuti, poi pedalata alla cadenza abituale (75–95 rpm).</li>
+            <li>Intensità rappresentativa: endurance o soglia/gara (impostala nell'analisi).</li>
+            <li>Mani nella posizione da analizzare: leve, prese basse o protesi crono.</li>
+          </ul></div>
+          <div class="card"><h3>Vista laterale</h3><ul>
+            <li>Telecamera su treppiede, <b>perpendicolare</b> alla bici e in bolla.</li>
+            <li>Altezza ≈ sella, centrata sul movimento centrale, distanza <b>2–3 m o più</b>.</li>
+            <li>Tutto il corpo e il pedale sempre visibili per l'intero giro.</li>
+            <li>60 fps e 1080p se possibile, luce abbondante, niente controluce.</li>
+            <li>Registra <b>20–30 secondi</b> e ripeti dall'altro lato.</li>
+          </ul></div>
+          <div class="card"><h3>Vista frontale</h3><ul>
+            <li>Da davanti (o da dietro), centrata sull'asse della bici.</li>
+            <li>Altezza delle ginocchia, a 2–3 m.</li>
+            <li>Anche, ginocchia e piedi sempre visibili; il manubrio non deve coprire le ginocchia.</li>
+            <li>Per i mm, misura sul video una distanza nota (es. larghezza manubrio).</li>
+          </ul></div>
+          <div class="card"><h3>Ordine delle regolazioni</h3><ol>
+            <li>Tacchette (avanti/indietro, laterale, rotazione).</li>
+            <li>Altezza sella (angolo del ginocchio).</li>
+            <li>Arretramento e inclinazione sella.</li>
+            <li>Reach e drop del manubrio (busto, spalle, gomiti).</li>
+            <li>Nuova ripresa dopo ogni modifica, a passi di 3–5 mm.</li>
+          </ol>
+          <p class="meta">Segna a terra la posizione di bici e telecamera per ripetere identica la ripresa e confrontare le sessioni.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ METODO -->
+    <section class="tab-panel" id="tab-metodo">
+      <div class="doc">
+        <h2>Metodo e fonti</h2>
+        <p class="lead">L'app stima 33 punti del corpo per fotogramma con MediaPipe Pose (nel browser), filtra le traiettorie, ricostruisce il movimento centrale dal cerchio descritto dal pedale e calcola gli angoli articolari su ogni ciclo di pedalata. I valori sono medie su tutti i cicli validi.</p>
+        <div class="card">
+          <h3>Range di riferimento usati</h3>
+          <div class="table-wrap"><table class="ranges" id="ranges-table"></table></div>
+          <p class="meta">Evidenza <b>scientifica</b>: supportata da studi; <b>pratica</b>: consenso tra fitter e letteratura tecnica; <b>indicativa</b>: soglia di attenzione senza validazione; <b>informativa</b>: dato mostrato senza giudizio.</p>
+        </div>
+        <div class="card">
+          <h3>Come si calcola la correzione della sella</h3>
+          <p>Con la coscia (T) e la gamba (S) misurate sul video, l'angolo obiettivo θ dà la distanza anca–caviglia d = √(T² + S² − 2·T·S·cos θ). L'app sposta l'anca lungo il tubo piantone finché la distanza dalla caviglia nel fotogramma di massima estensione è uguale a d. Il risultato è una stima: la caviglia compensa in parte, quindi si procede a piccoli passi e si ripete la ripresa.</p>
+        </div>
+        <div class="card">
+          <h3>Limiti dell'analisi 2D</h3>
+          <ul>
+            <li>Errori tipici della stima di posa in vista laterale: 3–9° rispetto ai marker; il piede e la caviglia sono i punti meno precisi.</li>
+            <li>Il punto dell'anca è il centro articolare stimato, non il grande trocantere: gli angoli d'anca non sono identici a quelli misurati con goniometro.</li>
+            <li>Una ripresa non perpendicolare altera gli angoli: l'app segnala traiettorie del pedale non circolari e variazioni della lunghezza apparente della coscia.</li>
+            <li>La media su 20–30 cicli riduce molto l'errore casuale; quello sistematico dipende dalla ripresa.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Fonti principali</h3>
+          <ul class="sources">
+            <li>Holliday W., Swart J. (2021). Anthropometrics, flexibility and training history as determinants for bicycle configuration. <i>Sports Medicine and Health Science</i>. <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9219349/" target="_blank" rel="noopener">PMC9219349</a></li>
+            <li>Swart J., Holliday W. (2019). Cycling Biomechanics Optimization – the (R)Evolution of Bicycle Fitting. <i>Curr Sports Med Rep</i>. <a href="https://pubmed.ncbi.nlm.nih.gov/31834181/" target="_blank" rel="noopener">PubMed 31834181</a></li>
+            <li>Ferrer-Roca V. et al. (2012): range dinamico 30–40° vs statico 25–35°. <a href="https://www.cyclingweekly.com/fitness/bike-fit/set-saddle-height-how-to-25379" target="_blank" rel="noopener">sintesi</a></li>
+            <li>Peveler W. et al.: confronto Holmes, 109%, LeMond. <a href="https://www.sponet.de/sponet/Record/4010655" target="_blank" rel="noopener">SPONET</a></li>
+            <li>Bontrager K. KOPS and other myths. <a href="https://www.sheldonbrown.com/kops.html" target="_blank" rel="noopener">sheldonbrown.com</a></li>
+            <li>Validità di MediaPipe in ciclismo, <i>Sport Sciences for Health</i> (2024). <a href="https://link.springer.com/article/10.1007/s11332-023-01075-7" target="_blank" rel="noopener">Springer</a></li>
+            <li>Retül, range di riferimento. <a href="https://www.bikeradar.com/reviews/maintenance/tools-kits-and-boxes/fitting-systems/retul-fit-system-review" target="_blank" rel="noopener">BikeRadar</a></li>
+            <li>BikeFit, angoli spalla e anca in crono. <a href="https://bikefit.com/blogs/bikefit-blog/how-to-fit-a-triathlon-or-tt-bike-part-3-upper-body-positioning" target="_blank" rel="noopener">bikefit.com</a></li>
+            <li>Protocollo di ripresa. <a href="https://www.myvelofit.com/fit-academy/myvelofit-setup-instructions/" target="_blank" rel="noopener">MyVeloFit</a></li>
+          </ul>
+          <p class="meta">Documento completo: <code>docs/RICERCA_MESSA_IN_SELLA.md</code></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="calib-hint" id="calib-hint" hidden>Clicca due punti sul video a distanza nota (es. estremità del manubrio, centri dei mozzi). <button class="btn small ghost" id="calib-cancel">Annulla</button></div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
