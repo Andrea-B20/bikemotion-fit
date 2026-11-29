@@ -33,7 +33,7 @@ Versione per smartphone (web app installabile, iPhone e Android) con **riprese g
    tracking delle ginocchia, priorità delle modifiche, fotogrammi chiave; salvataggio e condivisione.
 
 Include anche una **livella** per mettere la bici in bolla e misurare l'inclinazione della sella, e un
-**video tutorial** (3 minuti) su come posizionare gli adesivi, con voce narrante opzionale.
+**video tutorial** (2 minuti e mezzo) su come posizionare gli adesivi, con voce narrante opzionale.
 
 ### Rigenerare il video tutorial
 

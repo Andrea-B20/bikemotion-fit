@@ -101,21 +101,35 @@ const screenAngle = () => (screen.orientation?.angle ?? window.orientation ?? 0)
 // ------------------------------------------------------------------ voce
 function unlockVoice() {
   if (!('speechSynthesis' in window)) return;
-  const u = new SpeechSynthesisUtterance('Guida vocale attiva');
-  u.lang = 'it-IT'; u.volume = 0.8;
-  speechSynthesis.speak(u);
+  speakText('Guida vocale attiva');
 }
+/**
+ * Pronuncia un testo. Su Safari chiamare speak() subito dopo cancel() può far perdere la frase:
+ * se c'è qualcosa in corso la si interrompe e la nuova parte dopo una breve pausa.
+ */
+let speakTimer = null;
+function italianVoice() { return speechSynthesis.getVoices().find((x) => x.lang?.toLowerCase().startsWith('it')); }
+function speakText(text, rate = 1.05) {
+  if (!('speechSynthesis' in window) || !text) return;
+  clearTimeout(speakTimer);
+  const go = () => {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'it-IT'; u.rate = rate;
+    const v = italianVoice(); if (v) u.voice = v;
+    speechSynthesis.speak(u);
+  };
+  if (speechSynthesis.speaking || speechSynthesis.pending) { speechSynthesis.cancel(); speakTimer = setTimeout(go, 160); }
+  else go();
+}
+function stopSpeech() { clearTimeout(speakTimer); if ('speechSynthesis' in window) speechSynthesis.cancel(); }
+if ('speechSynthesis' in window) { speechSynthesis.getVoices(); speechSynthesis.addEventListener?.('voiceschanged', () => speechSynthesis.getVoices()); }
+
 function say(text, force = false) {
   if (!S.voiceOn || !settings().voice || !('speechSynthesis' in window) || !text) return;
   const now = performance.now();
   if (!force && text === S.speech.last && now - S.speech.lastAt < 9000) return;
   if (!force && now - S.speech.lastAt < 3500) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = 'it-IT'; u.rate = 1.05;
-  const v = speechSynthesis.getVoices().find((x) => x.lang?.startsWith('it'));
-  if (v) u.voice = v;
-  speechSynthesis.speak(u);
+  speakText(text);
   S.speech.last = text; S.speech.lastAt = now;
 }
 /** Pronuncia l'istruzione solo se resta la stessa per un po' (evita di parlare a ogni sfarfallio). */
@@ -127,7 +141,7 @@ function sayStable(text) {
 $('voice-toggle').addEventListener('click', () => {
   S.voiceOn = !S.voiceOn;
   $('voice-toggle').textContent = S.voiceOn ? '🔊' : '🔇';
-  if (!S.voiceOn) speechSynthesis?.cancel();
+  if (!S.voiceOn) stopSpeech();
 });
 
 async function keepAwake(on) {
@@ -431,7 +445,7 @@ $('shot-skip').addEventListener('click', () => {
 });
 $('shot-close').addEventListener('click', () => {
   if (S.recorder) { S.recorder.onstop = null; S.recorder.stop(); S.recorder = null; }
-  cancelCountdown(); stopCamera(); speechSynthesis?.cancel();
+  cancelCountdown(); stopCamera(); stopSpeech();
   go('s-home');
 });
 
@@ -718,26 +732,48 @@ document.querySelectorAll('[data-tutorial]').forEach((b) => b.addEventListener('
 }));
 $('tut-points').innerHTML = TUT_SCENES.filter((x) => x.kind === 'side' || x.kind === 'front')
   .map((x) => `<li><b>${x.title}</b>: ${x.where.toLowerCase()}${x.kind === 'front' ? ' (vista frontale)' : ''}.</li>`).join('');
-$('tut-back').addEventListener('click', () => { $('tut-video').pause(); speechSynthesis?.cancel(); go(tutFrom); });
 // voce narrante: legge la didascalia della scena corrente, sincronizzata con il video
 let tutScene = -1;
 const tv = $('tut-video');
 function sceneIdxAt(t) { return TUT_SCENES.findIndex((x) => t >= x.start && t < x.start + x.dur); }
-tv.addEventListener('timeupdate', () => {
+function narrate(force = false) {
   if (!$('tut-voice').checked || tv.paused) return;
   const i = sceneIdxAt(tv.currentTime);
-  if (i < 0 || i === tutScene) return;
+  if (i < 0 || (i === tutScene && !force)) return;
   tutScene = i;
-  const local = tv.currentTime - TUT_SCENES[i].start;
-  if (local > 1.5) return; // entrati a metà scena (salto): aspetta la prossima
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(TUT_SCENES[i].caption);
-  u.lang = 'it-IT'; u.rate = 1.05;
-  const v = speechSynthesis.getVoices().find((x) => x.lang?.startsWith('it')); if (v) u.voice = v;
-  speechSynthesis.speak(u);
+  const sc = TUT_SCENES[i];
+  // entrando a metà scena (salto o ripresa) legge solo se resta abbastanza tempo
+  if ((tv.currentTime - sc.start) / sc.dur > 0.6) return;
+  speakText(sc.caption, 1.08);
+}
+tv.addEventListener('timeupdate', () => narrate());
+tv.addEventListener('play', () => {
+  if (sceneIdxAt(tv.currentTime) === tutScene && (speechSynthesis.speaking || speechSynthesis.pending)) return; // già avviata dal pulsante
+  tutScene = -1; narrate(true);
 });
-for (const ev of ['pause', 'seeking', 'ended']) tv.addEventListener(ev, () => { speechSynthesis?.cancel(); tutScene = -1; });
-$('tut-voice').addEventListener('change', () => { if (!$('tut-voice').checked) speechSynthesis?.cancel(); else unlockVoice(); });
+tv.addEventListener('seeked', () => { tutScene = -1; if (!tv.paused) narrate(true); });
+for (const ev of ['pause', 'ended']) tv.addEventListener(ev, () => { stopSpeech(); tutScene = -1; });
+$('tut-voice').addEventListener('change', () => {
+  if ($('tut-voice').checked) { speakText('Voce narrante attiva'); checkVoices(); } else stopSpeech();
+});
+// avvio con un solo tocco: su iPhone la voce parte solo se avviata da un gesto dell'utente
+$('tut-play-voice').addEventListener('click', async () => {
+  $('tut-voice').checked = true;
+  checkVoices();
+  if (tv.ended || tv.currentTime > tv.duration - 1) tv.currentTime = 0;
+  const sc = TUT_SCENES[Math.max(0, sceneIdxAt(tv.currentTime))];
+  speakText(sc.caption, 1.08); // prima frase pronunciata dentro il tocco: sblocca la sintesi vocale
+  tutScene = TUT_SCENES.indexOf(sc);
+  try { await tv.play(); } catch { /* riproduzione bloccata */ }
+});
+function checkVoices() {
+  const note = $('tut-voice-note');
+  if (!('speechSynthesis' in window)) { note.textContent = 'Questo browser non supporta la voce narrante: usa i sottotitoli.'; return; }
+  setTimeout(() => {
+    if (!italianVoice()) note.textContent = 'Il telefono non ha una voce italiana installata: verrà usata la voce predefinita. Su iPhone: Impostazioni › Accessibilità › Contenuto letto › Voci.';
+  }, 600);
+}
+$('tut-back').addEventListener('click', () => { tv.pause(); stopSpeech(); go(tutFrom); });
 $('tut-share').addEventListener('click', async () => {
   const url = new URL('tutorial/adesivi.mp4', location.href).href;
   try {

@@ -10,30 +10,30 @@ const C = {
 
 // ------------------------------------------------------------------ copione
 const SIDE_POINTS = [
-  { key: 'acromion', title: 'Spalla · acromion', where: 'Punta ossea della spalla', caption: 'Spalla: segui la clavicola verso l\'esterno fino alla punta ossea della spalla, l\'acromion. Metti l\'adesivo sul punto più esterno.' },
-  { key: 'elbow', title: 'Gomito · epicondilo laterale', where: 'Sporgenza esterna del gomito', caption: 'Gomito: con il braccio leggermente piegato, senti la sporgenza ossea sul lato esterno del gomito. L\'adesivo va lì sopra.' },
-  { key: 'wrist', title: 'Polso · stiloide dell\'ulna', where: 'Osso del polso, lato mignolo', caption: 'Polso: la piccola sporgenza ossea dal lato del mignolo. Se usi i guanti, mettilo sul guanto nello stesso punto.' },
-  { key: 'troch', title: 'Anca · grande trocantere', where: 'Sporgenza ossea sul fianco', caption: 'Anca: sul fianco, ruota la gamba in dentro e in fuori. L\'osso che senti muoversi sotto le dita è il grande trocantere: adesivo al suo centro.' },
-  { key: 'knee', title: 'Ginocchio · epicondilo laterale', where: 'Lato esterno, sopra la linea articolare', caption: 'Ginocchio: con la pedivella a ore tre, cerca la sporgenza ossea del femore sul lato esterno, appena sopra la linea dell\'articolazione.' },
-  { key: 'ankle', title: 'Caviglia · malleolo laterale', where: 'Osso esterno della caviglia', caption: 'Caviglia: l\'osso sporgente sul lato esterno, il malleolo. Con i calzini alti mettilo sul calzino, centrato sull\'osso.' },
-  { key: 'mt5', title: 'Piede · 5° metatarso', where: 'Sulla scarpa, punto più largo', caption: 'Piede: sulla scarpa, lato esterno, nel punto più largo del piede. Corrisponde alla testa del quinto metatarso, vicino all\'asse del pedale.' },
+  { key: 'acromion', title: 'Spalla', tech: 'acromion', where: 'La punta ossea in cima alla spalla', caption: 'Spalla: cerca con le dita la punta ossea in cima alla spalla e metti lì l\'adesivo.' },
+  { key: 'elbow', title: 'Gomito', tech: 'epicondilo laterale', where: 'L\'osso che sporge all\'esterno del gomito', caption: 'Gomito: piega un po\' il braccio e senti l\'osso che sporge sul lato esterno del gomito.' },
+  { key: 'wrist', title: 'Polso', tech: 'stiloide dell\'ulna', where: 'L\'ossicino dal lato del mignolo', caption: 'Polso: l\'ossicino che sporge dal lato del mignolo. Se usi i guanti, mettilo sul guanto.' },
+  { key: 'troch', title: 'Anca', tech: 'grande trocantere', where: 'L\'osso sul fianco che si muove ruotando la gamba', caption: 'Anca: appoggia le dita sul fianco e ruota la gamba in dentro e in fuori. L\'osso che senti muoversi è il punto giusto.' },
+  { key: 'knee', title: 'Ginocchio', tech: 'epicondilo laterale del femore', where: 'L\'osso esterno, appena sopra la piega', caption: 'Ginocchio: con il pedale in avanti, cerca l\'osso sul lato esterno, appena sopra la piega del ginocchio.' },
+  { key: 'ankle', title: 'Caviglia', tech: 'malleolo laterale', where: 'L\'osso tondo all\'esterno della caviglia', caption: 'Caviglia: l\'osso tondo che sporge all\'esterno. Va bene anche sopra il calzino.' },
+  { key: 'mt5', title: 'Piede', tech: 'testa del 5° metatarso', where: 'Lato esterno della scarpa, nel punto più largo', caption: 'Piede: sul lato esterno della scarpa, nel punto più largo del piede, più o meno sopra il pedale.' },
 ];
 const FRONT_POINTS = [
-  { key: 'asis', title: 'Bacino · spina iliaca anteriore', where: 'Sporgenza davanti al bacino, destra e sinistra', caption: 'Vista frontale. Bacino: la sporgenza ossea davanti, dove finisce la cresta del bacino. Un adesivo a destra e uno a sinistra.' },
-  { key: 'patella', title: 'Ginocchio · centro della rotula', where: 'Centro della rotula, su entrambe le gambe', caption: 'Ginocchia: al centro della rotula, su entrambe le gambe. Controlla che il manubrio non le copra.' },
-  { key: 'ankleF', title: 'Caviglia · centro anteriore', where: 'Davanti, tra i due malleoli', caption: 'Caviglie: davanti, al centro, a metà tra l\'osso interno e quello esterno.' },
+  { key: 'asis', title: 'Bacino', tech: 'spina iliaca anteriore', where: 'Le due punte ossee davanti, ai lati della pancia', caption: 'Ora la vista da davanti. Bacino: le due punte ossee davanti, ai lati della pancia, all\'altezza della cintura. Un adesivo per lato.' },
+  { key: 'patella', title: 'Ginocchia', tech: 'centro della rotula', where: 'Al centro della rotula, su tutte e due', caption: 'Ginocchia: al centro della rotula, su tutte e due le gambe.' },
+  { key: 'ankleF', title: 'Caviglie', tech: 'centro anteriore della caviglia', where: 'Davanti, dove la gamba incontra il piede', caption: 'Caviglie: davanti, al centro, dove la gamba incontra il piede.' },
 ];
 
 export const SCENES = [
-  { kind: 'title', title: 'Come posizionare gli adesivi', caption: 'Ecco come posizionare gli adesivi per misurare la tua posizione in bici con la massima precisione.' },
-  { kind: 'materials', title: 'Cosa ti serve', caption: 'Ti servono adesivi rotondi da uno virgola cinque a due centimetri, di un colore fluo diverso dai vestiti e dallo sfondo: sette per lato e sei per la vista frontale.' },
-  { kind: 'rules', title: 'Prima di iniziare', caption: 'Applicali stando in sella sul rullo, con la pedivella a ore tre. Sulla pelle o su vestiti aderenti, premendo bene. Se puoi, fatti aiutare.' },
-  ...SIDE_POINTS.map((p, i) => ({ kind: 'side', point: p.key, step: i + 1, steps: SIDE_POINTS.length, title: p.title, where: p.where, caption: p.caption })),
-  { kind: 'mirror', title: 'Ripeti dall\'altro lato', caption: 'Ripeti gli stessi sette punti sull\'altro lato del corpo: servono per la seconda ripresa laterale.' },
-  ...FRONT_POINTS.map((p, i) => ({ kind: 'front', point: p.key, step: i + 1, steps: FRONT_POINTS.length, title: p.title, where: p.where, caption: p.caption })),
-  { kind: 'mistakes', title: 'Errori da evitare', caption: 'Evita gli errori più comuni: adesivi su vestiti larghi che si spostano, colori simili alla maglia, adesivi coperti da braccia o manubrio.' },
-  { kind: 'app', title: 'Controlla nell\'app', caption: 'Nell\'app tocca "Tara colore" e poi un adesivo. Durante la ripresa controlla che il contatore mostri tutti gli adesivi.' },
-  { kind: 'end', title: 'Pronto per le riprese', caption: 'Fatto. Ora puoi iniziare le tre riprese guidate.' },
+  { kind: 'title', title: 'Come posizionare gli adesivi', caption: 'In questo video vedi dove mettere gli adesivi per misurare la tua posizione in bici con più precisione.' },
+  { kind: 'materials', title: 'Cosa ti serve', caption: 'Ti servono 20 adesivi rotondi, grandi più o meno come una moneta, di un colore fluo che si vede bene sui vestiti e sul muro: 7 per lato e 6 davanti.' },
+  { kind: 'rules', title: 'Prima di iniziare', caption: 'Mettili mentre sei seduto in sella, con il pedale tutto in avanti. Attaccali sulla pelle o su vestiti aderenti e premili bene. Meglio farsi aiutare.' },
+  ...SIDE_POINTS.map((p, i) => ({ kind: 'side', point: p.key, step: i + 1, steps: SIDE_POINTS.length, title: p.title, tech: p.tech, where: p.where, caption: p.caption })),
+  { kind: 'mirror', title: 'Ripeti dall\'altro lato', caption: 'Ora metti gli stessi sette adesivi anche sull\'altro lato del corpo.' },
+  ...FRONT_POINTS.map((p, i) => ({ kind: 'front', point: p.key, step: i + 1, steps: FRONT_POINTS.length, title: p.title, tech: p.tech, where: p.where, caption: p.caption })),
+  { kind: 'mistakes', title: 'Errori da evitare', caption: 'Attenzione a tre errori: vestiti larghi che si muovono, adesivi dello stesso colore della maglia, adesivi coperti dal braccio o dal manubrio.' },
+  { kind: 'app', title: 'Controlla nell\'app', caption: 'Nell\'app tocca Tara colore e poi un adesivo. Durante la ripresa controlla che l\'app li veda tutti.' },
+  { kind: 'end', title: 'Pronto per le riprese', caption: 'Fatto! Ora puoi fare le tre riprese guidate.' },
 ];
 // durata di ogni scena dal testo (≈ 13 caratteri al secondo + pausa)
 let acc = 0;
@@ -173,6 +173,9 @@ function drawSideRider(ctx, bones = 0, fleshAlpha = 1) {
   stroke(ctx, [S.Sh, P(S.Sh.x + 22, S.Sh.y - 22)], C.skin, 24);
   disc(ctx, S.head, 31, C.skin);
   ctx.fillStyle = '#e8ebf1'; ctx.beginPath(); ctx.ellipse(S.head.x - 4, S.head.y - 14, 38, 24, -0.25, Math.PI, Math.PI * 2.05); ctx.fill();
+  disc(ctx, P(S.head.x - 8, S.head.y + 2), 7, '#c48f68');
+  ctx.fillStyle = '#14171d'; rrect(ctx, S.head.x + 8, S.head.y - 6, 26, 11, 5); ctx.fill();
+  stroke(ctx, [P(S.head.x - 6, S.head.y - 2), P(S.head.x + 10, S.head.y - 1)], '#14171d', 3);
   // gamba vicina
   stroke(ctx, [S.H, S.K], C.shorts, 48);
   stroke(ctx, [S.K, S.A], C.skin, 34);
@@ -215,21 +218,40 @@ function drawSideBones(ctx, a) {
 function drawFrontRider(ctx, bones = 0, fleshAlpha = 1) {
   const F = FRONT;
   ctx.save(); ctx.globalAlpha = fleshAlpha;
-  // ruota anteriore, forcella, manubrio
-  ctx.fillStyle = C.wheel; rrect(ctx, FC - 14, 360, 28, 290, 14); ctx.fill();
-  stroke(ctx, [P(FC - 18, 300), P(FC - 18, 470)], C.frame, 6); stroke(ctx, [P(FC + 18, 300), P(FC + 18, 470)], C.frame, 6);
-  stroke(ctx, [P(FC - 132, 262), P(FC + 132, 262)], '#20242c', 9);
-  // gambe
+  // gambe e scarpe (dietro la bici)
   stroke(ctx, [F.hipR, F.kneeR], C.shorts, 50); stroke(ctx, [F.hipL, F.kneeL], C.shorts, 50);
   stroke(ctx, [F.kneeR, F.ankR], C.skin, 36); stroke(ctx, [F.kneeL, F.ankL], C.skin, 36);
-  stroke(ctx, [P(F.ankR.x, F.ankR.y - 14), P(F.ankR.x - 2, F.ankR.y + 22)], C.shoe, 30);
-  stroke(ctx, [P(F.ankL.x, F.ankL.y - 14), P(F.ankL.x + 2, F.ankL.y + 22)], C.shoe, 30);
-  // busto, braccia, testa
+  for (const k of [F.kneeR, F.kneeL]) { ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.beginPath(); ctx.ellipse(k.x, k.y - 2, 10, 13, 0, 0, Math.PI * 2); ctx.fill(); }
+  stroke(ctx, [P(F.ankR.x, F.ankR.y - 16), P(F.ankR.x, F.ankR.y + 4)], '#f4f5f7', 30);
+  stroke(ctx, [P(F.ankL.x, F.ankL.y - 16), P(F.ankL.x, F.ankL.y + 4)], '#f4f5f7', 30);
+  for (const a of [F.ankR, F.ankL]) { ctx.fillStyle = C.shoe; ctx.beginPath(); ctx.ellipse(a.x, a.y + 24, 20, 16, 0, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#9aa2b1'; ctx.lineWidth = 2; ctx.stroke(); }
+  // busto visto da davanti: maglia con colletto e cerniera
   ctx.fillStyle = C.jersey; ctx.beginPath(); ctx.moveTo(F.shR.x, F.shR.y); ctx.lineTo(F.shL.x, F.shL.y); ctx.lineTo(F.hipL.x + 12, 330); ctx.lineTo(F.hipR.x - 12, 330); ctx.closePath(); ctx.fill();
   ctx.fillStyle = C.shorts; rrect(ctx, F.hipR.x - 22, 300, 132, 52, 16); ctx.fill();
+  stroke(ctx, [P(FC, 172), P(FC, 318)], '#c9ced8', 3);
+  stroke(ctx, [P(FC - 26, 160), P(FC, 182), P(FC + 26, 160)], '#1a3466', 6);
+  stroke(ctx, [P(F.shR.x + 6, 205), P(F.shL.x - 6, 205)], '#ffffff', 5, 0.35);
+  // braccia verso il manubrio
   stroke(ctx, [F.shR, F.handR], C.jersey, 28); stroke(ctx, [F.shL, F.handL], C.jersey, 28);
-  disc(ctx, F.head, 34, C.skin);
-  ctx.fillStyle = '#e8ebf1'; ctx.beginPath(); ctx.ellipse(F.head.x, F.head.y - 14, 42, 26, 0, Math.PI, Math.PI * 2); ctx.fill();
+  stroke(ctx, [P(F.handR.x + 8, F.handR.y - 30), F.handR], C.skin, 20); stroke(ctx, [P(F.handL.x - 8, F.handL.y - 30), F.handL], C.skin, 20);
+  // testa: viso, occhiali, bocca, casco con visiera
+  stroke(ctx, [P(FC, 140), P(FC, 160)], C.skin, 24);
+  disc(ctx, F.head, 33, C.skin);
+  disc(ctx, P(FC - 34, F.head.y + 4), 7, C.skin); disc(ctx, P(FC + 34, F.head.y + 4), 7, C.skin);
+  ctx.fillStyle = '#e8ebf1'; ctx.beginPath(); ctx.ellipse(FC, F.head.y - 12, 40, 28, 0, Math.PI, Math.PI * 2); ctx.fill();
+  ctx.fillRect(FC - 40, F.head.y - 14, 80, 7);
+  for (const dx of [-18, 0, 18]) { ctx.fillStyle = '#2f3646'; rrect(ctx, FC + dx - 4, F.head.y - 34, 8, 14, 3); ctx.fill(); }
+  ctx.fillStyle = '#14171d'; rrect(ctx, FC - 30, F.head.y - 2, 60, 15, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(61,214,196,0.55)'; rrect(ctx, FC - 25, F.head.y + 1, 18, 5, 2); ctx.fill(); rrect(ctx, FC + 7, F.head.y + 1, 18, 5, 2); ctx.fill();
+  stroke(ctx, [P(FC - 9, F.head.y + 22), P(FC + 9, F.head.y + 22)], '#8a5a3c', 3);
+  // bici DAVANTI al ciclista: ruota, forcella, attacco, manubrio, mani sulle leve
+  ctx.fillStyle = C.wheel; rrect(ctx, FC - 14, 380, 28, 270, 14); ctx.fill();
+  disc(ctx, P(FC, 515), 8, '#5b6476');
+  stroke(ctx, [P(FC - 18, 318), P(FC - 18, 515)], C.frame, 6); stroke(ctx, [P(FC + 18, 318), P(FC + 18, 515)], C.frame, 6);
+  ctx.fillStyle = C.frame; rrect(ctx, FC - 16, 268, 32, 56, 8); ctx.fill();
+  stroke(ctx, [P(FC - 132, 262), P(FC + 132, 262)], '#20242c', 10);
+  stroke(ctx, [P(FC - 132, 262), P(FC - 132, 290)], '#20242c', 10); stroke(ctx, [P(FC + 132, 262), P(FC + 132, 290)], '#20242c', 10);
+  disc(ctx, F.handR, 14, '#20242c'); disc(ctx, F.handL, 14, '#20242c');
   ctx.restore();
   if (bones > 0) {
     ctx.save(); ctx.globalAlpha = bones;
@@ -309,9 +331,11 @@ function sidePanel(ctx, s, local) {
   ctx.save(); ctx.globalAlpha = a;
   const x = 868, y = 462;
   if (s.step) text(ctx, `${s.kind === 'front' ? 'Vista frontale' : 'Vista laterale'} · punto ${s.step} di ${s.steps}`, x, y, { size: 16, weight: 600, color: C.accent });
-  const lines = wrap(ctx, s.title, 380, 27, 700);
-  lines.forEach((l, i) => text(ctx, l, x, y + 34 + i * 32, { size: 27, weight: 700 }));
-  if (s.where) text(ctx, s.where, x, y + 40 + lines.length * 32, { size: 17, color: C.muted });
+  const lines = wrap(ctx, s.title, 380, 30, 700);
+  lines.forEach((l, i) => text(ctx, l, x, y + 36 + i * 34, { size: 30, weight: 700 }));
+  let yy = y + 36 + lines.length * 34;
+  if (s.where) for (const l of wrap(ctx, s.where, 380, 19, 500)) { text(ctx, l, x, yy, { size: 19 }); yy += 24; }
+  if (s.tech) text(ctx, `nome anatomico: ${s.tech}`, x, yy + 4, { size: 14, color: C.muted });
   ctx.restore();
 }
 
@@ -352,7 +376,7 @@ export function drawTutorial(ctx, t, W = 1280, H = 720) {
     text(ctx, s.kind === 'end' ? '✓' : 'Tutorial', 820, 250, { size: s.kind === 'end' ? 64 : 22, weight: 700, color: s.kind === 'end' ? C.ok : C.accent });
     const tl = wrap(ctx, s.title, 400, 46, 700);
     tl.forEach((l, k) => text(ctx, l, 820, 310 + k * 54, { size: 46, weight: 700 }));
-    text(ctx, s.kind === 'end' ? 'Adesivi pronti: 7 + 7 + 6' : 'circa 3 minuti · 20 adesivi', 820, 310 + tl.length * 54 + 10, { size: 20, color: C.muted });
+    text(ctx, s.kind === 'end' ? 'Adesivi pronti: 7 + 7 + 6' : 'circa 2 minuti e mezzo · 20 adesivi', 820, 310 + tl.length * 54 + 10, { size: 20, color: C.muted });
     ctx.restore();
   } else if (s.kind === 'materials') {
     ctx.save(); ctx.globalAlpha = fadeIn;
@@ -369,7 +393,8 @@ export function drawTutorial(ctx, t, W = 1280, H = 720) {
     text(ctx, 'Ti servono', 700, 190, { size: 18, weight: 600, color: C.accent });
     const rows = [['7', 'lato destro'], ['7', 'lato sinistro'], ['6', 'vista frontale']];
     rows.forEach(([n, l], k) => { text(ctx, n, 700, 250 + k * 62, { size: 44, weight: 700 }); text(ctx, l, 760, 248 + k * 62, { size: 24, color: C.muted }); });
-    text(ctx, 'Colore fluo, diverso da vestiti e sfondo', 700, 450, { size: 18, color: C.text });
+    text(ctx, 'Colore fluo, ben visibile', 700, 450, { size: 18, color: C.text });
+    text(ctx, 'Grandi come una moneta (1,5–2 cm)', 700, 478, { size: 18, color: C.muted });
     ctx.restore();
   } else if (s.kind === 'rules') {
     studio(ctx, fadeIn);
@@ -378,10 +403,11 @@ export function drawTutorial(ctx, t, W = 1280, H = 720) {
       // pedivella a ore 3 evidenziata
       ctx.save(); ctx.globalAlpha = seg(local, 0.5, 1) * (0.6 + 0.4 * Math.sin(local * 5));
       ctx.strokeStyle = '#0f8f80'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(BB.x, BB.y, 80, -0.5, 0.5); ctx.stroke();
-      text(ctx, 'ore 3', BB.x + 70, BB.y + 52, { size: 22, weight: 700, color: '#0f8f80' });
+      ctx.fillStyle = 'rgba(235,231,223,0.92)'; rrect(ctx, BB.x + 86, BB.y - 18, 156, 34, 10); ctx.fill();
+      text(ctx, 'pedale avanti', BB.x + 98, BB.y + 6, { size: 22, weight: 700, color: '#0f8f80' });
       ctx.restore();
     });
-    const items = ['In sella, sul rullo', 'Pedivella a ore 3', 'Su pelle o tessuto aderente', 'Premi bene ogni adesivo', 'Meglio con un aiutante'];
+    const items = ['Seduto in sella, sul rullo', 'Pedale tutto in avanti', 'Su pelle o vestiti aderenti', 'Premi bene ogni adesivo', 'Meglio con un aiutante'];
     items.forEach((it, k) => {
       const a = seg(local, 0.6 + k * 0.55, 1.1 + k * 0.55);
       ctx.save(); ctx.globalAlpha = a;
@@ -487,7 +513,7 @@ export function drawTutorial(ctx, t, W = 1280, H = 720) {
     ctx.save(); ctx.globalAlpha = seg(local, 0.6, 1.2);
     text(ctx, '1', 880, 200, { size: 36, weight: 700, color: C.accent }); text(ctx, 'Tocca "Tara colore"', 920, 198, { size: 22 });
     text(ctx, '2', 880, 270, { size: 36, weight: 700, color: C.accent }); text(ctx, 'Tocca un adesivo', 920, 268, { size: 22 });
-    text(ctx, '3', 880, 340, { size: 36, weight: 700, color: C.accent }); text(ctx, 'Controlla: Adesivi 7/7', 920, 338, { size: 22 });
+    text(ctx, '3', 880, 340, { size: 36, weight: 700, color: C.accent }); text(ctx, 'Deve vedere 7 adesivi su 7', 920, 338, { size: 22 });
     ctx.restore();
   }
   subtitles(ctx, W, H, s, local);
