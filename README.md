@@ -32,7 +32,14 @@ Versione per smartphone (web app installabile, iPhone e Android) con **riprese g
 4. **Report combinato**: altezza sella valida per entrambe le gambe, asimmetrie destra/sinistra,
    tracking delle ginocchia, priorità delle modifiche, fotogrammi chiave; salvataggio e condivisione.
 
-Include anche una **livella** per mettere la bici in bolla e misurare l'inclinazione della sella.
+Include anche una **livella** per mettere la bici in bolla e misurare l'inclinazione della sella, e un
+**video tutorial** (3 minuti) su come posizionare gli adesivi, con voce narrante opzionale.
+
+### Rigenerare il video tutorial
+
+Il video è disegnato via codice (`js/tutorial.js`: copione, scene e animazioni) e codificato in MP4 nel
+browser da `tools/render-tutorial.html` (WebCodecs + mp4-muxer). Dopo aver modificato il copione apri la
+pagina con un server locale, premi "Genera MP4" e salva il file in `mobile/tutorial/adesivi.mp4`.
 
 **Con o senza adesivi.** Si può scegliere di non usare gli adesivi: l'analisi resta disponibile ma è meno
 precisa (ginocchio ±5–9° invece di ±2–3°, altezza sella ±12–20 mm invece di ±5–8 mm; caviglia e piede poco
@@ -92,6 +99,9 @@ esportazione JSON/CSV, report stampabile, calcolatore delle misure di partenza (
 | `js/markers.js` | Rilevamento degli adesivi colorati vicino ai punti stimati |
 | `js/report.js` | Report combinato delle tre riprese |
 | `js/reliability.js` | Incertezza delle misure con e senza adesivi |
+| `js/tutorial.js` | Copione e animazione del video tutorial sugli adesivi |
+| `mobile/tutorial/` | Video tutorial (MP4) e copertina |
+| `tools/render-tutorial.html` | Anteprima e generazione del video tutorial |
 | `js/videoproc.js` | Elaborazione dei video registrati |
 | `mobile/` | App per telefono (PWA): interfaccia, manifest, service worker, icone |
 | `tools/serve_https.py` | Server HTTPS locale per provare l'app sul telefono |

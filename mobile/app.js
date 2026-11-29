@@ -7,6 +7,7 @@ import { analyzeSagittal, analyzeFrontal } from '../js/analysis.js';
 import { PROFILES, KNEE_TARGET } from '../js/recommendations.js';
 import { combineReport } from '../js/report.js';
 import { MODE_INFO } from '../js/reliability.js';
+import { SCENES as TUT_SCENES } from '../js/tutorial.js';
 import { drawRawPose, drawSagittal, drawFrontal, lineChart, pathChart, COLORS } from '../js/draw.js';
 
 const $ = (id) => document.getElementById(id);
@@ -706,6 +707,43 @@ $('level-start').addEventListener('click', async () => {
     requestAnimationFrame(tick);
   };
   tick();
+});
+
+// ------------------------------------------------------------------ tutorial video
+let tutFrom = 's-home';
+document.querySelectorAll('[data-tutorial]').forEach((b) => b.addEventListener('click', (e) => {
+  e.preventDefault();
+  tutFrom = document.querySelector('.screen.active')?.id || 's-home';
+  go('s-tutorial');
+}));
+$('tut-points').innerHTML = TUT_SCENES.filter((x) => x.kind === 'side' || x.kind === 'front')
+  .map((x) => `<li><b>${x.title}</b>: ${x.where.toLowerCase()}${x.kind === 'front' ? ' (vista frontale)' : ''}.</li>`).join('');
+$('tut-back').addEventListener('click', () => { $('tut-video').pause(); speechSynthesis?.cancel(); go(tutFrom); });
+// voce narrante: legge la didascalia della scena corrente, sincronizzata con il video
+let tutScene = -1;
+const tv = $('tut-video');
+function sceneIdxAt(t) { return TUT_SCENES.findIndex((x) => t >= x.start && t < x.start + x.dur); }
+tv.addEventListener('timeupdate', () => {
+  if (!$('tut-voice').checked || tv.paused) return;
+  const i = sceneIdxAt(tv.currentTime);
+  if (i < 0 || i === tutScene) return;
+  tutScene = i;
+  const local = tv.currentTime - TUT_SCENES[i].start;
+  if (local > 1.5) return; // entrati a metà scena (salto): aspetta la prossima
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(TUT_SCENES[i].caption);
+  u.lang = 'it-IT'; u.rate = 1.05;
+  const v = speechSynthesis.getVoices().find((x) => x.lang?.startsWith('it')); if (v) u.voice = v;
+  speechSynthesis.speak(u);
+});
+for (const ev of ['pause', 'seeking', 'ended']) tv.addEventListener(ev, () => { speechSynthesis?.cancel(); tutScene = -1; });
+$('tut-voice').addEventListener('change', () => { if (!$('tut-voice').checked) speechSynthesis?.cancel(); else unlockVoice(); });
+$('tut-share').addEventListener('click', async () => {
+  const url = new URL('tutorial/adesivi.mp4', location.href).href;
+  try {
+    if (navigator.share) await navigator.share({ title: 'BikeMotion Fit – tutorial adesivi', text: 'Come posizionare gli adesivi per la messa in sella', url });
+    else { await navigator.clipboard.writeText(url); toast('Link copiato negli appunti.'); }
+  } catch { /* annullato */ }
 });
 
 // ------------------------------------------------------------------ PWA

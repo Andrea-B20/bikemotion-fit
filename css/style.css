@@ -169,6 +169,11 @@ details.adv summary { cursor: pointer; color: var(--muted); font-size: 12.5px; m
 .doc .card { margin-bottom: 14px; }
 .doc ul, .doc ol { margin: 0; padding-left: 18px; }
 .doc li { margin-bottom: 5px; }
+.tut { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 18px; align-items: center; margin-bottom: 16px; }
+.tut video { width: 100%; border-radius: 10px; background: #000; display: block; aspect-ratio: 16 / 9; }
+.tut p { color: var(--muted); margin: 0 0 14px; }
+a.btn { display: inline-block; text-decoration: none; }
+@media (max-width: 860px) { .tut { grid-template-columns: 1fr; } }
 .steps { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
 .steps .card { margin: 0; }
 .calc { display: grid; grid-template-columns: 340px 1fr; gap: 16px; align-items: start; }

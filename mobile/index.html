@@ -37,6 +37,7 @@
     </div>
 
     <button class="btn block" data-go="s-level">Livella: bici e sella</button>
+    <button class="btn block" data-tutorial>▶ Video: come posizionare gli adesivi</button>
 
     <h2 class="h2">Sessioni salvate</h2>
     <div id="sessions" class="list"><p class="muted">Nessuna sessione salvata.</p></div>
@@ -108,6 +109,11 @@
 
     <details class="prep" id="prep-markers">
       <summary><input type="checkbox" /> <b>Adesivi sui punti anatomici</b> <em id="prep-markers-tag">consigliato</em></summary>
+      <button class="tut-card" data-tutorial>
+        <img src="tutorial/poster.jpg" alt="" width="1280" height="720" />
+        <span class="play">▶</span>
+        <span class="lbl"><b>Guarda il video tutorial</b><small>3 minuti · dove e come mettere ogni adesivo</small></span>
+      </button>
       <p>Adesivi rotondi di 1,5–2 cm, colore fluo diverso da vestiti e sfondo, su <b>entrambi i lati</b>. Si trovano palpando le sporgenze ossee:</p>
       <div class="diagrams">
         <svg viewBox="0 0 220 200" class="diagram" aria-label="Punti laterali">
@@ -268,6 +274,21 @@
       <button class="btn" id="json-btn">Esporta dati</button>
     </div>
     <button class="btn block" id="redo-btn">Rifai una ripresa</button>
+  </div>
+</section>
+
+<!-- ============================================================ TUTORIAL -->
+<section class="screen" id="s-tutorial">
+  <nav class="topnav"><button class="back" id="tut-back" aria-label="Indietro">‹</button><span>Tutorial adesivi</span><i></i></nav>
+  <div class="pad">
+    <video id="tut-video" controls playsinline preload="metadata" poster="tutorial/poster.jpg" src="tutorial/adesivi.mp4"></video>
+    <label class="toggle"><input type="checkbox" id="tut-voice" /><span>Voce narrante</span><small>Legge i sottotitoli con la voce del telefono</small></label>
+    <div class="row2">
+      <a class="btn" href="tutorial/adesivi.mp4" download="BikeMotion-tutorial-adesivi.mp4">Scarica il video</a>
+      <button class="btn" id="tut-share">Condividi</button>
+    </div>
+    <h2 class="h2">I 10 punti in breve</h2>
+    <ol class="points" id="tut-points"></ol>
   </div>
 </section>
 
